@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Calibrated 0 dB datum hairline (within 66dp adaptive safe zone) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M24,62H84"
+        android:strokeColor="#C2B9AC"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.0" />
+
+    <!-- Subtle calibration tick marks -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,59.5V64.5M74,59.5V64.5M54,62V70"
+        android:strokeColor="#B8AFA2"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.6" />
+
+    <!-- Subtle area fill beneath the parametric bell -->
+    <path
+        android:fillColor="#1A3716AF"
+        android:pathData="M25,62C33,62 39,60 44,50C47.5,43 50.2,37 54,37C57.8,37 60.5,43 64,50C69,60 75,62 83,62Z" />
+
+    <!-- Precision parametric bell curve -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M25,62C33,62 39,60 44,50C47.5,43 50.2,37 54,37C57.8,37 60.5,43 64,50C69,60 75,62 83,62"
+        android:strokeColor="#3716AF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
+
+    <!-- Geometric crest control node ring -->
+    <path
+        android:fillColor="#FBF9F6"
+        android:pathData="M54,30.5A6.5,6.5 0,1 1,54 43.5A6.5,6.5 0,1 1,54 30.5Z"
+        android:strokeColor="#3716AF"
+        android:strokeWidth="3.2" />
+
+    <!-- Precision inner dot -->
+    <path
+        android:fillColor="#3716AF"
+        android:pathData="M54,34.8A2.2,2.2 0,1 1,54 39.2A2.2,2.2 0,1 1,54 34.8Z" />
+</vector>

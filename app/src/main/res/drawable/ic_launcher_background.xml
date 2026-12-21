@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Warm Linen canvas -->
+    <path
+        android:fillColor="#FBF9F6"
+        android:pathData="M0,0H108V108H0Z" />
+
+    <!-- Subtle calibrated micro-grid (low-contrast architectural hairlines) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M27,0V108M54,0V108M81,0V108M0,27H108M0,54H108M0,81H108"
+        android:strokeColor="#EAE4DC"
+        android:strokeWidth="0.7" />
+</vector>

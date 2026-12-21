@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Decibelle</string>
+    <string name="notification_channel_engine">Audio Engine</string>
+    <string name="notification_channel_engine_desc">Ongoing status and quick bypass control for the Decibelle DSP engine.</string>
+    <string name="tile_label">Decibelle</string>
+    <string name="action_bypass">Bypass</string>
+    <string name="action_enable">Enable</string>
+    <string name="notification_listener_label">Decibelle Session Detector</string>
+</resources>

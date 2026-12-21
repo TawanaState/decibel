@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Datum line -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M24,62H84"
+        android:strokeAlpha="0.55"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.2" />
+
+    <!-- Parametric bell curve -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M25,62C33,62 39,60 44,50C47.5,43 50.2,37 54,37C57.8,37 60.5,43 64,50C69,60 75,62 83,62"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.6" />
+
+    <!-- Crest node -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,32A5,5 0,1 1,54 42A5,5 0,1 1,54 32Z" />
+</vector>

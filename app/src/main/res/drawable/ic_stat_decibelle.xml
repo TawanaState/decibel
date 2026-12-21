@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- 0 dB datum hairline -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M2.5,16.5H21.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.5" />
+
+    <!-- Parametric bell curve -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M3,16.5C5.8,16.5 7.4,15.5 9,11.8C10.1,9.3 10.9,7.5 12,7.5C13.1,7.5 13.9,9.3 15,11.8C16.6,15.5 18.2,16.5 21,16.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.0" />
+
+    <!-- Crest node -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,5.3A2.2,2.2 0,1 1,12 9.7A2.2,2.2 0,1 1,12 5.3Z" />
+</vector>
