@@ -64,7 +64,7 @@ class DecibelleAudioService : Service() {
     private lateinit var routeMonitor: OutputRouteMonitor
     private lateinit var visualizer: VisualizerPipeline
     private lateinit var calibration: CalibrationAudioPlayer
-    private val passiveHarmonyTracker = NashvilleHarmonyTracker(preferRelativeMajor = true)
+    private val passiveHarmonyTracker = NashvilleHarmonyTracker()
 
     private val trackedSessions = MutableStateFlow<Map<Int, String?>>(emptyMap())
     private val calibrationSessionId = MutableStateFlow(0)

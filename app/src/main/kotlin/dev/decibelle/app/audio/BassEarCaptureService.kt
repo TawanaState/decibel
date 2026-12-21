@@ -63,7 +63,7 @@ class BassEarCaptureService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private lateinit var stateHolder: DecibelleStateHolder
-    private val harmonyTracker = NashvilleHarmonyTracker(preferRelativeMajor = true)
+    private val harmonyTracker = NashvilleHarmonyTracker()
 
     private var mediaProjection: MediaProjection? = null
     private var audioRecord: AudioRecord? = null
