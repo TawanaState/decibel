@@ -516,11 +516,17 @@ class DecibelleAudioService : Service() {
     private fun updateNotification(model: NotificationModel) {
         if (model == lastNotificationModel) return
         lastNotificationModel = model
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         try {
             manager.notify(NOTIFICATION_ID, buildNotification(model))
         } catch (e: RuntimeException) {
-            // SecurityException when POST_NOTIFICATIONS is denied; the service keeps running.
+            // SecurityException when POST_NOTIFICATIONS is revoked mid-call; the service keeps running.
             Log.w(TAG, "Notification update failed", e)
         }
     }

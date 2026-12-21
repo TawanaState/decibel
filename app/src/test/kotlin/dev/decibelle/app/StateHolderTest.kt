@@ -57,7 +57,7 @@ class StateHolderTest {
     }
 
     private fun TestScope.newHolder(store: FakeProfileStore = FakeProfileStore(), lowRam: Boolean = false) =
-        DecibelleStateHolder(repository = store, scope = backgroundScope, initialLowRamDevice = lowRam)
+        DecibelleStateHolder(repository = store, scope = this, initialLowRamDevice = lowRam)
 
     @Test
     fun lowRamDeviceDefaultsToEco20Hz() = runTest {
@@ -81,6 +81,7 @@ class StateHolderTest {
         assertTrue(plan.targetPreGainDb <= 0f)
         assertEquals(plan.targetPreGainDb, holder.uiState.value.activeProfile.preGainDb, 0.001f)
         assertNotNull(holder.uiState.value.safetyBanner)
+        assertTrue(store.savedProfiles.isNotEmpty())
 
         holder.dismissSafetyBanner()
         assertNull(holder.uiState.value.safetyBanner)
@@ -129,6 +130,7 @@ class StateHolderTest {
         holder.saveCustomPreset("Studio Reference")
         advanceUntilIdle()
         assertEquals(1, holder.uiState.value.customPresets.size)
+        assertEquals(1, store.savedPresets.size)
         val createdId = holder.uiState.value.customPresets.first().id
 
         holder.deleteCustomPreset(createdId)

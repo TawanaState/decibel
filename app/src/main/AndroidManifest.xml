@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Audio effect attachment and DSP control -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -17,7 +18,9 @@
         android:name="android.permission.BLUETOOTH"
         android:maxSdkVersion="30" />
     <!-- Optional power-user permission granted via Shizuku or one-time ADB -->
-    <uses-permission android:name="android.permission.DUMP" />
+    <uses-permission
+        android:name="android.permission.DUMP"
+        tools:ignore="ProtectedPermissions" />
 
     <application
         android:name=".DecibelleApp"

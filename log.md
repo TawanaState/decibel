@@ -25,7 +25,14 @@
 ---
 
 ## Parallel Sprint — Milestones 1–4 (Disjoint Multi-Agent Execution)
-**Status:** In Progress
+**Status:** Fixes pushed — awaiting full GREEN CI
+- Commit `a8df04e` (58 files, +9,990 / -50 lines) compiled cleanly on **both** `compileDebugKotlin` and `compileReleaseKotlin` on first attempt in CI run [`50765390606`](https://github.com/TawanaState/decibel/actions/runs/50765390606).
+  - `:core:dsp:test`: **66/66 passed**
+  - `:app:testDebugUnitTest`: **19/20 passed** — caught 1 test-scope issue in `StateHolderTest.kt:104` (`backgroundScope` not drained by `advanceUntilIdle()`).
+- Fixes applied:
+  1. Switched `StateHolderTest.newHolder` from `backgroundScope` to `TestScope` (`this`) and strengthened store-persistence assertions.
+  2. Added `tools:ignore="ProtectedPermissions"` on optional `DUMP` permission in `AndroidManifest.xml` to prevent `lintDebug` false failure.
+  3. Added explicit `POST_NOTIFICATIONS` API 33+ check before `manager.notify(...)` in `DecibelleAudioService.updateNotification`.
 - **Claude Code Worker A (`opus`, high):** ✅ **Completed** `core/dsp/` — 12 pure-Kotlin DSP modules + 7 JUnit test suites. Local ARM64 run: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-arm64 ./gradlew -PjvmOnly=true :core:dsp:test` -> **`BUILD SUCCESSFUL in 5s` — 66/66 tests passed (0 failures, 0 errors, 0 skipped)**, zero `android.*` imports verified.
   - `AutoEqParserTest`: 8 · `BiquadCurveFitterTest`: 12 · `CalibrationSignalMathTest`: 9 · `DspSmokeTest`: 4 · `EarSafetyGuardTest`: 9 · `FftSpectrumProcessorTest`: 12 · `TiltAndIso226Test`: 12.
 - **Claude Code Worker B (`opus`, high):** ✅ **Completed** `app/.../audio/` (9 files: `DumpSessionParser.kt`, `ShizukuDumpHelper.kt`, `DynamicsEngineController.kt`, `AudioSessionTracker.kt`, `DecibelleNotificationListener.kt`, `OutputRouteMonitor.kt`, `VisualizerPipeline.kt`, `CalibrationAudioPlayer.kt`, `DecibelleAudioService.kt`) + `DumpSessionParserTest.kt` (11 test cases). Zero legacy Effect APIs, zero `Shizuku.newProcess`, zero mutable `PendingIntent`s.
