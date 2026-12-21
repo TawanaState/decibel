@@ -11,9 +11,11 @@ import dev.decibelle.core.dsp.model.DspProfile
 import dev.decibelle.core.dsp.model.OutputDeviceKey
 import dev.decibelle.core.dsp.model.OutputRouteType
 import dev.decibelle.core.dsp.model.RtaFrame
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -137,6 +139,60 @@ class StateHolderTest {
         advanceUntilIdle()
         assertTrue(holder.uiState.value.customPresets.isEmpty())
         assertTrue(store.savedPresets.isEmpty())
+    }
+
+    @Test
+    fun nonLowRamDeviceDefaultsToBalanced() = runTest {
+        val holder = newHolder(lowRam = false)
+        advanceUntilIdle()
+        assertEquals(AnalyzerPerformanceMode.BALANCED, holder.uiState.value.analyzerPerformanceMode)
+    }
+
+    @Test
+    fun coldStartLoadDoesNotClobberMasterToggleOrHeadphoneCap() = runTest {
+        val gate = CompletableDeferred<PersistedPreferences>()
+        val delayedStore = object : ProfileStore {
+            override val preferencesFlow: Flow<PersistedPreferences> = flow { emit(gate.await()) }
+            override suspend fun saveMasterEnabled(enabled: Boolean) = Unit
+            override suspend fun saveLoudnessMatchedAb(enabled: Boolean) = Unit
+            override suspend fun saveGlobalMixFallback(enabled: Boolean) = Unit
+            override suspend fun saveThemeMode(mode: ThemeMode) = Unit
+            override suspend fun saveAnalyzerSlope(slope: AnalyzerSlope) = Unit
+            override suspend fun saveAnalyzerPerformanceMode(mode: AnalyzerPerformanceMode) = Unit
+            override suspend fun saveShowEstimatedBase(show: Boolean) = Unit
+            override suspend fun saveShowPeakHold(show: Boolean) = Unit
+            override suspend fun saveCalibrationToneHz(hz: Float) = Unit
+            override suspend fun saveDeviceProfiles(profiles: Map<String, DspProfile>) = Unit
+            override suspend fun saveCustomPresets(presets: List<DspProfile>) = Unit
+        }
+        val holder = DecibelleStateHolder(repository = delayedStore, scope = this, initialLowRamDevice = false)
+        val buds = OutputDeviceKey("bt:buds", "Earbuds", OutputRouteType.BLUETOOTH_A2DP)
+        holder.setMasterEnabled(true)
+        holder.onOutputDeviceChanged(buds, listOf(buds))
+
+        // Finish loading stale prefs with master=false and unsafe +10 dB saved on headphones.
+        gate.complete(
+            PersistedPreferences(
+                isMasterEnabled = false,
+                deviceProfiles = mapOf(
+                    "bt:buds" to DspProfile(id = "device:bt:buds", name = "Earbuds", preGainDb = 10f),
+                ),
+            ),
+        )
+        advanceUntilIdle()
+
+        assertTrue(holder.uiState.value.isMasterEnabled)
+        assertTrue(holder.uiState.value.activeProfile.preGainDb <= DspEngineConstants.EAR_SAFETY_BOOST_LIMIT_DB)
+    }
+
+    @Test
+    fun nanPreGainIsSanitizedToFiniteValue() = runTest {
+        val holder = newHolder()
+        advanceUntilIdle()
+        holder.updateActiveProfile { it.copy(preGainDb = 4.5f) }
+        holder.updateActiveProfile { it.copy(preGainDb = Float.NaN) }
+        assertTrue(holder.uiState.value.activeProfile.preGainDb.isFinite())
+        assertEquals(4.5f, holder.uiState.value.activeProfile.preGainDb, 0.001f)
     }
 
     @Test

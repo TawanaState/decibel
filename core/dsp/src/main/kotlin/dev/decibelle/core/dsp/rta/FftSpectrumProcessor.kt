@@ -126,7 +126,7 @@ class FftSpectrumProcessor(
 
         for (i in 0 until binCount) {
             var power = 0f
-            if (usable) {
+            if (usable && binFrequenciesHz[i] <= fs * 0.5f) {
                 val kLo = ceil(binEdgeLoHz[i] / binHz).toInt().coerceAtLeast(1)
                 val kHi = floor(binEdgeHiHz[i] / binHz).toInt().coerceAtMost(half)
                 if (kLo <= kHi) {

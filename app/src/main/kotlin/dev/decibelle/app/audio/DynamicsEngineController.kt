@@ -70,7 +70,12 @@ class DynamicsEngineController(private val listener: Listener) {
     }
 
     private class EffectEntry(val sessionId: Int, val effect: DynamicsProcessing) {
-        var appliedVersion: Int = -1
+        var appliedGainVersion: Int = -1
+        var appliedPreEqVersion: Int = -1
+        var appliedMbcVersion: Int = -1
+        var appliedPostEqVersion: Int = -1
+        var appliedLimiterVersion: Int = -1
+        var appliedEnabled: Boolean? = null
         var hasControl: Boolean = true
     }
 
@@ -86,8 +91,12 @@ class DynamicsEngineController(private val listener: Listener) {
     private var preGainOverrideDb: Float? = null
     private var released = false
 
-    // Rendered parameters (recomputed only when inputs change).
-    private var paramsVersion = 0
+    // Rendered parameters (per-stage versions so Pre-Gain drags skip ~140 redundant binder IPCs).
+    private var gainVersion = 0
+    private var preEqVersion = 0
+    private var mbcVersion = 0
+    private var postEqVersion = 0
+    private var limiterVersion = 0
     private var mode = Mode.OFF
     private val preEqGains = FloatArray(MAX_EQ_BANDS)
     private val postEqGains = FloatArray(MAX_EQ_BANDS)
@@ -225,7 +234,7 @@ class DynamicsEngineController(private val listener: Listener) {
         }
 
         for (entry in entries.values) {
-            if (entry.appliedVersion != paramsVersion) applyTo(entry)
+            if (isEntryDirty(entry)) applyTo(entry)
         }
 
         if (changed) {
@@ -256,7 +265,7 @@ class DynamicsEngineController(private val listener: Listener) {
         effects[sessionId] = effect
         entries[sessionId] = entry
         // The config already carries the current parameters; only the enable state is left.
-        entry.appliedVersion = paramsVersion
+        markEntrySynced(entry)
         setEnabledSafely(entry, shouldEnableEffect())
         if (!entry.hasControl) listener.onControlLost(sessionId)
         return true
@@ -294,7 +303,12 @@ class DynamicsEngineController(private val listener: Listener) {
         if (entry.effect !== effect) return
         entry.hasControl = controlGranted
         if (controlGranted) {
-            entry.appliedVersion = -1
+            entry.appliedGainVersion = -1
+            entry.appliedPreEqVersion = -1
+            entry.appliedMbcVersion = -1
+            entry.appliedPostEqVersion = -1
+            entry.appliedLimiterVersion = -1
+            entry.appliedEnabled = null
             applyTo(entry)
             listener.onControlRegained(sessionId)
         } else {
@@ -330,7 +344,16 @@ class DynamicsEngineController(private val listener: Listener) {
 
     private fun renderParams() {
         val s = state
-        paramsVersion++
+        val prevMode = mode
+        val prevInputGain = inputGainDb
+        val prevPreEqEnabled = preEqEnabled
+        val prevPreEq = preEqGains.copyOf()
+        val prevMbcEnabled = mbcEnabled
+        val prevMbcBands = mbcBands
+        val prevPostEqEnabled = postEqEnabled
+        val prevPostEq = postEqGains.copyOf()
+        val prevLimiter = limiter
+
         mode = when {
             s == null || !s.masterEnabled -> Mode.OFF
             s.abBypass && s.loudnessMatchedAb -> Mode.MATCHED_BYPASS
@@ -372,24 +395,66 @@ class DynamicsEngineController(private val listener: Listener) {
             postEqEnabled = false
             mbcEnabled = false
         }
+
+        val modeChanged = prevMode != mode
+        if (modeChanged || inputGainDb != prevInputGain) gainVersion++
+        if (modeChanged || preEqEnabled != prevPreEqEnabled || !preEqGains.contentEquals(prevPreEq)) preEqVersion++
+        if (modeChanged || mbcEnabled != prevMbcEnabled || mbcBands != prevMbcBands) mbcVersion++
+        if (modeChanged || postEqEnabled != prevPostEqEnabled || !postEqGains.contentEquals(prevPostEq)) postEqVersion++
+        if (modeChanged || limiter != prevLimiter) limiterVersion++
+    }
+
+    private fun isEntryDirty(entry: EffectEntry): Boolean =
+        entry.appliedGainVersion != gainVersion ||
+            entry.appliedPreEqVersion != preEqVersion ||
+            entry.appliedMbcVersion != mbcVersion ||
+            entry.appliedPostEqVersion != postEqVersion ||
+            entry.appliedLimiterVersion != limiterVersion ||
+            entry.appliedEnabled != shouldEnableEffect()
+
+    private fun markEntrySynced(entry: EffectEntry) {
+        entry.appliedGainVersion = gainVersion
+        entry.appliedPreEqVersion = preEqVersion
+        entry.appliedMbcVersion = mbcVersion
+        entry.appliedPostEqVersion = postEqVersion
+        entry.appliedLimiterVersion = limiterVersion
+        entry.appliedEnabled = shouldEnableEffect()
     }
 
     private fun applyTo(entry: EffectEntry) {
         val effect = entry.effect
         try {
             if (shouldEnableEffect()) {
-                effect.setInputGainAllChannelsTo(inputGainDb)
-                effect.setPreEqAllChannelsTo(buildEq(preEqEnabled, preEqGains))
-                effect.setMbcAllChannelsTo(buildMbc())
-                effect.setPostEqAllChannelsTo(buildEq(postEqEnabled, postEqGains))
-                effect.setLimiterAllChannelsTo(buildLimiter())
+                if (entry.appliedGainVersion != gainVersion) {
+                    effect.setInputGainAllChannelsTo(inputGainDb)
+                    entry.appliedGainVersion = gainVersion
+                }
+                if (entry.appliedPreEqVersion != preEqVersion) {
+                    effect.setPreEqAllChannelsTo(buildEq(preEqEnabled, preEqGains))
+                    entry.appliedPreEqVersion = preEqVersion
+                }
+                if (entry.appliedMbcVersion != mbcVersion) {
+                    effect.setMbcAllChannelsTo(buildMbc())
+                    entry.appliedMbcVersion = mbcVersion
+                }
+                if (entry.appliedPostEqVersion != postEqVersion) {
+                    effect.setPostEqAllChannelsTo(buildEq(postEqEnabled, postEqGains))
+                    entry.appliedPostEqVersion = postEqVersion
+                }
+                if (entry.appliedLimiterVersion != limiterVersion) {
+                    effect.setLimiterAllChannelsTo(buildLimiter())
+                    entry.appliedLimiterVersion = limiterVersion
+                }
+            } else {
+                markEntrySynced(entry)
             }
-            entry.appliedVersion = paramsVersion
         } catch (e: RuntimeException) {
             // Typically IllegalStateException when another app holds control; re-applied on regain.
             Log.w(TAG, "Parameter update failed on session ${entry.sessionId}", e)
         }
-        setEnabledSafely(entry, shouldEnableEffect())
+        val enabled = shouldEnableEffect()
+        setEnabledSafely(entry, enabled)
+        entry.appliedEnabled = enabled
     }
 
     private fun setEnabledSafely(entry: EffectEntry, enabled: Boolean) {
@@ -461,7 +526,7 @@ class DynamicsEngineController(private val listener: Listener) {
             /* linkGroup = */ 0,
             /* attackTime = */ sanitize(l.attackTimeMs, 1f).coerceIn(0.01f, 50f),
             /* releaseTime = */ sanitize(l.releaseTimeMs, 60f).coerceIn(1f, 2000f),
-            /* ratio = */ sanitize(l.ratio, 10f).coerceIn(1f, 50f),
+            /* ratio = */ sanitize(l.ratio, 10f).coerceIn(4f, 50f),
             /* threshold = */ sanitize(l.thresholdDb, DspEngineConstants.DEFAULT_LIMITER_THRESHOLD_DB)
                 .coerceIn(DspEngineConstants.MIN_LIMITER_THRESHOLD_DB, DspEngineConstants.MAX_LIMITER_THRESHOLD_DB),
             /* postGain = */ sanitize(l.postGainDb, 0f).coerceIn(-24f, 0f),
@@ -485,7 +550,9 @@ class DynamicsEngineController(private val listener: Listener) {
             val cutoff = if (isLast) {
                 DspEngineConstants.MAX_FREQ_HZ
             } else {
-                raw.coerceIn(previous * 1.05f, DspEngineConstants.MAX_FREQ_HZ / 1.05f)
+                val hi = DspEngineConstants.MAX_FREQ_HZ / 1.05f
+                val lo = minOf(previous * 1.05f, hi)
+                raw.coerceIn(lo, hi)
             }
             bands[i] = bands[i].copy(cutoffFrequencyHz = cutoff)
             previous = cutoff

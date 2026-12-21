@@ -38,6 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -197,9 +198,11 @@ class DecibelleAudioService : Service() {
                     )
                 }
                 .distinctUntilChanged()
+                .conflate()
                 .collect { engineState ->
                     engine.applyState(engineState)
                     pushDiagnostics()
+                    delay(DSP_UPDATE_PACING_MS)
                 }
         }
 
@@ -225,10 +228,10 @@ class DecibelleAudioService : Service() {
                 .collect { (mode, toneHz) -> calibration.setMode(mode, toneHz) }
         }
 
-        // 4) Real-time analyzer: only while the UI is visible and RECORD_AUDIO is granted.
+        // 4) Real-time analyzer: only while the Console tab is visible and RECORD_AUDIO is granted.
         scope.launch {
             combine(
-                stateHolder.isUiVisible,
+                stateHolder.isAnalyzerVisible,
                 uiState,
                 trackedSessions,
                 calibrationSessionId,
@@ -282,14 +285,15 @@ class DecibelleAudioService : Service() {
             }
         }
 
-        // 8) Periodic DUMP-based discovery while the engine is enabled.
+        // 8) Periodic DUMP-based discovery only when enabled and DUMP is actually granted.
         scope.launch {
             uiState.map { it.isMasterEnabled }.distinctUntilChanged().collectLatest { enabled ->
                 if (!enabled) return@collectLatest
                 while (isActive) {
                     delay(DUMP_POLL_INTERVAL_MS)
-                    refreshCapabilityDiagnostics()
-                    tracker.requestDumpScan()
+                    if (ShizukuDumpHelper.isDumpPermissionGranted(this@DecibelleAudioService)) {
+                        tracker.requestDumpScan()
+                    }
                 }
             }
         }
@@ -611,6 +615,7 @@ class DecibelleAudioService : Service() {
         private const val REQUEST_TOGGLE = 101
 
         private const val RAMP_STEP_MS = 20
+        private const val DSP_UPDATE_PACING_MS = 33L
         private const val DUMP_POLL_INTERVAL_MS = 15_000L
         private const val AUTO_RECLAIM_DELAY_MS = 1_500L
         private const val AUTO_RECLAIM_WINDOW_MS = 60_000L
@@ -627,21 +632,29 @@ class DecibelleAudioService : Service() {
             dispatch(context, Intent(ACTION_START_OR_SYNC))
         }
 
-        /** Flips the master switch and makes sure the engine applies it. */
+        /** Flips the master switch and rolls back honestly if Android refuses service start. */
         fun toggleMaster(context: Context) {
             val holder = (context.applicationContext as? DecibelleApp)?.stateHolder
             if (holder != null) {
                 val enabled = holder.toggleMasterEnabled()
-                dispatch(context, Intent(ACTION_SET_MASTER).putExtra(EXTRA_MASTER_ENABLED, enabled))
+                val ok = dispatch(context, Intent(ACTION_SET_MASTER).putExtra(EXTRA_MASTER_ENABLED, enabled))
+                if (!ok && enabled) {
+                    holder.rollbackMasterEnabled(false, "Open Decibelle to start the audio engine")
+                }
             } else {
                 dispatch(context, Intent(ACTION_TOGGLE_MASTER))
             }
         }
 
-        /** Sets the master switch (idempotent) and makes sure the engine applies it. */
+        /** Sets the master switch (idempotent) and rolls back honestly if Android refuses service start. */
         fun setMaster(context: Context, enabled: Boolean) {
-            (context.applicationContext as? DecibelleApp)?.stateHolder?.setMasterEnabled(enabled)
-            dispatch(context, Intent(ACTION_SET_MASTER).putExtra(EXTRA_MASTER_ENABLED, enabled))
+            val holder = (context.applicationContext as? DecibelleApp)?.stateHolder
+            holder?.setMasterEnabled(enabled)
+            if (!enabled && !running) return
+            val ok = dispatch(context, Intent(ACTION_SET_MASTER).putExtra(EXTRA_MASTER_ENABLED, enabled))
+            if (!ok && enabled) {
+                holder?.rollbackMasterEnabled(false, "Open Decibelle to start the audio engine")
+            }
         }
 
         /** Re-creates every effect so Decibelle wins back control from competing effects. */

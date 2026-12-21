@@ -66,4 +66,16 @@ class ProfileSerializationTest {
         assertEquals(0f, profile.preGainDb, 0.001f)
         assertTrue(profile.limiter.enabled)
     }
+
+    @Test
+    fun partiallyCorruptDeviceProfileMapRetainsValidEntries() {
+        val validJson = ProfileJsonCodec.json.encodeToString(
+            DspProfile.serializer(),
+            BuiltInPresets.all.first().copy(id = "device:good", name = "Good Buds"),
+        )
+        val raw = """{"good":$validJson,"bad":{"preGainDb":"not-a-number"}}"""
+        val decoded = ProfileJsonCodec.decodeDeviceProfiles(raw)
+        assertEquals(1, decoded.size)
+        assertEquals("Good Buds", decoded["good"]?.name)
+    }
 }

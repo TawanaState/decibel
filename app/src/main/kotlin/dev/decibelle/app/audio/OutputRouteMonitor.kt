@@ -14,6 +14,7 @@ import androidx.annotation.MainThread
 import androidx.core.content.ContextCompat
 import dev.decibelle.core.dsp.model.OutputDeviceKey
 import dev.decibelle.core.dsp.model.OutputRouteType
+import dev.decibelle.core.dsp.safety.OutputDeviceMatcher
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -38,7 +39,18 @@ class OutputRouteMonitor(
     private val refreshRunnable = Runnable { refresh(force = false) }
 
     private val callback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = scheduleRefresh()
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+            // Ear-safety: bypass debounce immediately when headphones/earbuds/USB-DAC connect.
+            val urgent = addedDevices?.any { d ->
+                d.isSink && mapRouteType(d.type)?.let(OutputDeviceMatcher::isHighSensitivityRoute) == true
+            } == true
+            if (urgent) {
+                mainHandler.removeCallbacks(refreshRunnable)
+                refresh(force = false)
+            } else {
+                scheduleRefresh()
+            }
+        }
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) = scheduleRefresh()
     }
 

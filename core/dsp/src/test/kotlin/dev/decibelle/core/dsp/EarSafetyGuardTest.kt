@@ -22,7 +22,7 @@ class EarSafetyGuardTest {
         assertTrue(plan.wasClamped)
         assertNotNull(plan.reason)
         assertTrue(plan.reason!!.contains("Speaker boost"))
-        assertEquals(260, plan.rampDurationMs)
+        assertEquals(30, plan.rampDurationMs)
     }
 
     @Test
@@ -44,7 +44,7 @@ class EarSafetyGuardTest {
             val plan = EarSafetyGuard.evaluateTransition(OutputRouteType.SPEAKER, 10f, route, NO_SAVED_GAIN, rampDurationMs = 300)
             assertEquals(0f, plan.targetPreGainDb, 0f)
             assertTrue(plan.wasClamped)
-            assertEquals(300, plan.rampDurationMs)
+            assertEquals(30, plan.rampDurationMs)
         }
     }
 
@@ -115,6 +115,19 @@ class EarSafetyGuardTest {
         assertEquals(1060, up.rampDurationMs)
         assertEquals(260, down.rampDurationMs)
         assertTrue(up.rampDurationMs > down.rampDurationMs)
+    }
+
+    @Test
+    fun highSensitivityDownwardClampRampsWithin40ms() {
+        val plan = EarSafetyGuard.evaluateTransition(
+            fromRoute = OutputRouteType.SPEAKER,
+            fromPreGainDb = 12f,
+            toRoute = OutputRouteType.WIRED_HEADPHONES,
+            savedTargetPreGainDb = EarSafetyGuard.NO_SAVED_GAIN,
+        )
+        assertTrue(plan.wasClamped)
+        assertEquals(0f, plan.targetPreGainDb, 0.001f)
+        assertTrue("Expected fast safety drop <= 40ms, got ${plan.rampDurationMs}ms", plan.rampDurationMs <= 40)
     }
 
     @Test

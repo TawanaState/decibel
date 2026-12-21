@@ -25,14 +25,26 @@
 ---
 
 ## Parallel Sprint — Milestones 1–4 (Disjoint Multi-Agent Execution)
-**Status:** Fixes pushed — awaiting full GREEN CI
+**Status:** ✅ GREEN CI (`d386f5e`) — now hardening from Claude Opus audit before `v0.1.0`
 - Commit `a8df04e` (58 files, +9,990 / -50 lines) compiled cleanly on **both** `compileDebugKotlin` and `compileReleaseKotlin` on first attempt in CI run [`50765390606`](https://github.com/TawanaState/decibel/actions/runs/50765390606).
+- Commit `d386f5e` fixed `StateHolderTest`, `DUMP` lint annotation, and API 33+ notification guard -> **GitHub Actions Run [`50766250701`](https://github.com/TawanaState/decibel/actions/runs/50766250701): `success` in `2m40s`!**
   - `:core:dsp:test`: **66/66 passed**
-  - `:app:testDebugUnitTest`: **19/20 passed** — caught 1 test-scope issue in `StateHolderTest.kt:104` (`backgroundScope` not drained by `advanceUntilIdle()`).
-- Fixes applied:
-  1. Switched `StateHolderTest.newHolder` from `backgroundScope` to `TestScope` (`this`) and strengthened store-persistence assertions.
-  2. Added `tools:ignore="ProtectedPermissions"` on optional `DUMP` permission in `AndroidManifest.xml` to prevent `lintDebug` false failure.
-  3. Added explicit `POST_NOTIFICATIONS` API 33+ check before `manager.notify(...)` in `DecibelleAudioService.updateNotification`.
+  - `:app:testDebugUnitTest`: **20/20 passed**
+  - `:app:lintDebug`: **0 errors**
+  - `app-debug.apk`: **29 MB** (`6edd9793...`)
+  - `app-release.apk` (R8 full mode + shrunk): **2.5 MB** (`a2419987...`)
+
+---
+
+## Pre-Release Hardening (Claude Opus Read-Only Audit Fixes)
+**Status:** Pushed — verifying CI before tagging `v0.1.0`
+- **H-1 (Ear safety):** Bypassed 250 ms debounce in `OutputRouteMonitor` when high-sensitivity sinks connect; capped downward safety ramp in `EarSafetyGuard` at `30 ms` (verified with `highSensitivityDownwardClampRampsWithin40ms`).
+- **H-2 (Cold-start race):** Added touched-field merging + ear-safety sanitization on DataStore restore in `DecibelleStateHolder` so cold-start route changes and QS Tile toggles cannot be overwritten.
+- **H-3 (Snapdragon 680 binder flood):** Added per-stage dirty versioning in `DynamicsEngineController` + `conflate()` / `33 ms` pacing in `DecibelleAudioService`.
+- **H-4 (Permissions):** Combined `POST_NOTIFICATIONS` + `BLUETOOTH_CONNECT` into one `RequestMultiplePermissions` launch in `DecibelleRoot`.
+- **M-1 / M-3 / M-4 / M-5 / M-7 / M-8 / M-10:** Fixed double-reclaim, FGS start refusal rollback, Console-only RTA visibility (`isAnalyzerVisible`), conditional `DUMP` polling, empty-range MBC cutoff clamp, per-entry corrupt JSON recovery, and bounded off-main AutoEq file reading + 200 ms parse debounce.
+- **L-1 / L-2 / L-7 / L-8 / L-9:** Fixed low-RAM `BALANCED`/`ECO` default (`analyzerPerformanceMode: String?`), `NaN` pre-gain rejection + `CoroutineExceptionHandler`, limiter ratio floor `>= 4`, Nyquist bin floor in `FftSpectrumProcessor`, and honest ear-safety cap text.
+- Added regression tests covering `H-1`, `H-2`, `M-8`, `L-1`, and `L-2`.
 - **Claude Code Worker A (`opus`, high):** ✅ **Completed** `core/dsp/` — 12 pure-Kotlin DSP modules + 7 JUnit test suites. Local ARM64 run: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-arm64 ./gradlew -PjvmOnly=true :core:dsp:test` -> **`BUILD SUCCESSFUL in 5s` — 66/66 tests passed (0 failures, 0 errors, 0 skipped)**, zero `android.*` imports verified.
   - `AutoEqParserTest`: 8 · `BiquadCurveFitterTest`: 12 · `CalibrationSignalMathTest`: 9 · `DspSmokeTest`: 4 · `EarSafetyGuardTest`: 9 · `FftSpectrumProcessorTest`: 12 · `TiltAndIso226Test`: 12.
 - **Claude Code Worker B (`opus`, high):** ✅ **Completed** `app/.../audio/` (9 files: `DumpSessionParser.kt`, `ShizukuDumpHelper.kt`, `DynamicsEngineController.kt`, `AudioSessionTracker.kt`, `DecibelleNotificationListener.kt`, `OutputRouteMonitor.kt`, `VisualizerPipeline.kt`, `CalibrationAudioPlayer.kt`, `DecibelleAudioService.kt`) + `DumpSessionParserTest.kt` (11 test cases). Zero legacy Effect APIs, zero `Shizuku.newProcess`, zero mutable `PendingIntent`s.

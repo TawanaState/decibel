@@ -23,9 +23,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +45,12 @@ import dev.decibelle.core.dsp.math.BiquadCurveFitter
 import dev.decibelle.core.dsp.model.DspProfile
 import dev.decibelle.core.dsp.presets.BuiltInPresets
 import dev.decibelle.core.dsp.safety.OutputDeviceMatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val MAX_AUTOEQ_BYTES = 256 * 1024
 
 @Composable
 fun ProfilesScreen(
@@ -54,6 +62,7 @@ fun ProfilesScreen(
 ) {
     val palette = DecibelleTheme.palette
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var showSaveDialog by remember { mutableStateOf(false) }
     var presetNameInput by remember { mutableStateOf("") }
@@ -64,9 +73,19 @@ fun ProfilesScreen(
     var autoEqResult by remember { mutableStateOf<AutoEqImportResult?>(null) }
     var autoEqError by remember { mutableStateOf<String?>(null) }
 
-    fun parseAutoEq(raw: String, name: String) {
-        autoEqText = raw
-        val parsed = runCatching { AutoEqParser.parse(raw, name) }
+    // Debounce AutoEq parsing off the main thread so GraphicEQ fitting never janks keystrokes.
+    LaunchedEffect(showAutoEqDialog, autoEqText, autoEqName) {
+        if (!showAutoEqDialog || autoEqText.isBlank()) {
+            if (autoEqText.isBlank()) {
+                autoEqResult = null
+                autoEqError = null
+            }
+            return@LaunchedEffect
+        }
+        delay(200L)
+        val parsed = withContext(Dispatchers.Default) {
+            runCatching { AutoEqParser.parse(autoEqText, autoEqName) }
+        }
         autoEqResult = parsed.getOrNull()
         autoEqError = parsed.exceptionOrNull()?.message
     }
@@ -75,16 +94,38 @@ fun ProfilesScreen(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull()?.let { content ->
-                val suggestedName = uri.lastPathSegment
-                    ?.substringAfterLast('/')
-                    ?.substringBeforeLast('.')
-                    ?.ifBlank { "AutoEq Profile" }
-                    ?: "AutoEq Profile"
+            val suggestedName = uri.lastPathSegment
+                ?.substringAfterLast('/')
+                ?.substringBeforeLast('.')
+                ?.ifBlank { "AutoEq Profile" }
+                ?: "AutoEq Profile"
+            scope.launch {
+                val readResult = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val buffer = ByteArray(MAX_AUTOEQ_BYTES + 1)
+                            var offset = 0
+                            while (offset < buffer.size) {
+                                val read = stream.read(buffer, offset, buffer.size - offset)
+                                if (read <= 0) break
+                                offset += read
+                            }
+                            if (offset > MAX_AUTOEQ_BYTES) {
+                                throw IllegalArgumentException("File exceeds 256 KB AutoEq limit.")
+                            }
+                            buffer.decodeToString(0, offset)
+                        } ?: throw IllegalArgumentException("Could not open selected file.")
+                    }
+                }
                 autoEqName = suggestedName
-                parseAutoEq(content, suggestedName)
+                readResult.onSuccess { content ->
+                    autoEqError = null
+                    autoEqText = content
+                }.onFailure { err ->
+                    autoEqText = ""
+                    autoEqResult = null
+                    autoEqError = err.message ?: "Failed to read file."
+                }
                 showAutoEqDialog = true
             }
         }
@@ -131,7 +172,7 @@ fun ProfilesScreen(
             }
             if (isHeadphone) {
                 Text(
-                    text = "Ear-safety active: positive boosts are capped at +${DspEngineConstants.EAR_SAFETY_BOOST_LIMIT_DB.toInt()} dB when switching from speakers.",
+                    text = "Ear-safety active: unconfigured routes reset boosts to 0 dB; saved boosts are capped at +${DspEngineConstants.EAR_SAFETY_BOOST_LIMIT_DB.toInt()} dB.",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.safe,
                 )
@@ -273,17 +314,14 @@ fun ProfilesScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = autoEqName,
-                        onValueChange = {
-                            autoEqName = it
-                            if (autoEqText.isNotBlank()) parseAutoEq(autoEqText, it)
-                        },
+                        onValueChange = { autoEqName = it },
                         label = { Text("Profile name") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = autoEqText,
-                        onValueChange = { parseAutoEq(it, autoEqName) },
+                        onValueChange = { autoEqText = it },
                         label = { Text("ParametricEQ.txt or GraphicEQ.txt") },
                         modifier = Modifier
                             .fillMaxWidth()

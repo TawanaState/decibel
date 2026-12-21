@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +40,8 @@ fun DecibelleRoot(stateHolder: DecibelleStateHolder) {
     // Collect high-frequency RTA state as a State<RtaFrame> holder passed down ONLY to Canvas draw scope.
     val rtaFrameState = stateHolder.rtaFrame.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(DecibelleTab.CONSOLE) }
+    var uiVisible by rememberSaveable { mutableStateOf(false) }
+    var promptedRuntimePerms by rememberSaveable { mutableStateOf(false) }
 
     val rtaPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -46,16 +49,14 @@ fun DecibelleRoot(stateHolder: DecibelleStateHolder) {
         stateHolder.setRtaPermissionGranted(granted)
     }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
+    val enginePermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { _ ->
         DecibelleAudioService.startOrSync(context)
     }
 
-    val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { _ ->
-        DecibelleAudioService.startOrSync(context)
+    LaunchedEffect(uiVisible, selectedTab) {
+        stateHolder.setAnalyzerVisible(uiVisible && selectedTab == DecibelleTab.CONSOLE)
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
@@ -72,32 +73,37 @@ fun DecibelleRoot(stateHolder: DecibelleStateHolder) {
                 shizukuAuthorized = ShizukuDumpHelper.isShizukuAuthorized(),
             )
         }
+        uiVisible = true
         stateHolder.setUiVisible(true)
-        DecibelleAudioService.startOrSync(context)
+        if (uiState.isMasterEnabled) {
+            DecibelleAudioService.startOrSync(context)
+        }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        uiVisible = false
         stateHolder.setUiVisible(false)
     }
 
     fun requestMasterToggle(enable: Boolean) {
-        stateHolder.setMasterEnabled(enable)
-        if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val hasNotif = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!hasNotif) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (enable && !promptedRuntimePerms) {
+            val missing = buildList {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    add(Manifest.permission.BLUETOOTH_CONNECT)
+                }
             }
-        }
-        if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val hasBt = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.BLUETOOTH_CONNECT,
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!hasBt) {
-                bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            if (missing.isNotEmpty()) {
+                promptedRuntimePerms = true
+                enginePermissionsLauncher.launch(missing.toTypedArray())
             }
         }
         DecibelleAudioService.setMaster(context, enable)
@@ -124,10 +130,7 @@ fun DecibelleRoot(stateHolder: DecibelleStateHolder) {
                             rtaPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         },
                         onDismissSafetyBanner = stateHolder::dismissSafetyBanner,
-                        onReclaimEffects = {
-                            stateHolder.requestReclaimEffects()
-                            DecibelleAudioService.reclaim(context)
-                        },
+                        onReclaimEffects = { DecibelleAudioService.reclaim(context) },
                         onOpenDynamics = { selectedTab = DecibelleTab.DYNAMICS },
                     )
                     DecibelleTab.DYNAMICS -> DynamicsScreen(
@@ -152,10 +155,7 @@ fun DecibelleRoot(stateHolder: DecibelleStateHolder) {
                         onSetCalibrationMode = stateHolder::setCalibrationMode,
                         onSetCalibrationToneHz = stateHolder::setCalibrationToneHz,
                         onUpdateProfile = stateHolder::updateActiveProfile,
-                        onReclaimEffects = {
-                            stateHolder.requestReclaimEffects()
-                            DecibelleAudioService.reclaim(context)
-                        },
+                        onReclaimEffects = { DecibelleAudioService.reclaim(context) },
                         onRequestRtaPermission = {
                             rtaPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         },

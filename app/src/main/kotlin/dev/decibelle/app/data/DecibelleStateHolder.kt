@@ -90,40 +90,71 @@ class DecibelleStateHolder(
     private val _isUiVisible = MutableStateFlow(false)
     val isUiVisible: StateFlow<Boolean> = _isUiVisible.asStateFlow()
 
+    private val _isAnalyzerVisible = MutableStateFlow(false)
+    val isAnalyzerVisible: StateFlow<Boolean> = _isAnalyzerVisible.asStateFlow()
+
     private val _reclaimTrigger = MutableStateFlow(0L)
     val reclaimTrigger: StateFlow<Long> = _reclaimTrigger.asStateFlow()
 
     private var saveProfilesJob: Job? = null
+    private var userTouchedMaster = false
+    private var userTouchedTheme = false
+    private var userTouchedPerfMode = false
+    private var userTouchedSlope = false
+    private var userTouchedProfile = false
+    private var userTouchedDevice = false
 
     init {
         scope.launch {
             val prefs = repository.preferencesFlow.first()
             val theme = runCatching { ThemeMode.valueOf(prefs.themeMode) }.getOrDefault(ThemeMode.SYSTEM)
             val slope = runCatching { AnalyzerSlope.valueOf(prefs.analyzerSlope) }.getOrDefault(AnalyzerSlope.SLOPED_3)
-            val perfMode = runCatching {
-                AnalyzerPerformanceMode.valueOf(prefs.analyzerPerformanceMode)
-            }.getOrDefault(defaultPerfMode)
+            val perfMode = prefs.analyzerPerformanceMode?.let { raw ->
+                runCatching { AnalyzerPerformanceMode.valueOf(raw) }.getOrNull()
+            } ?: defaultPerfMode
 
             _uiState.update { current ->
+                // Merge persisted preferences without clobbering cold-start route switches or tile toggles.
+                val mergedProfiles = prefs.deviceProfiles + current.deviceProfiles
                 val normalizedId = OutputDeviceMatcher.normalizeDeviceKey(current.activeDevice).id
-                val restoredProfile = prefs.deviceProfiles[normalizedId]
-                    ?: ProfileJsonCodec.defaultProfileForDevice(normalizedId, current.activeDevice.displayName)
+                val candidateProfile = if (userTouchedProfile) {
+                    current.activeProfile
+                } else {
+                    mergedProfiles[normalizedId]
+                        ?: ProfileJsonCodec.defaultProfileForDevice(normalizedId, current.activeDevice.displayName)
+                }
+                val safePreGain = EarSafetyGuard.sanitizePreGain(
+                    candidateProfile.preGainDb,
+                    current.activeDevice.routeType,
+                )
+                val restoredProfile = candidateProfile.copy(preGainDb = safePreGain)
+                val safetyBanner = if (safePreGain != candidateProfile.preGainDb) {
+                    EarSafetyBanner(
+                        message = "Saved ${current.activeDevice.displayName} boost capped at ${String.format(Locale.US, "%+.1f", safePreGain)} dB for ear safety.",
+                        timestampMs = System.currentTimeMillis(),
+                    )
+                } else {
+                    current.safetyBanner
+                }
                 current.copy(
-                    isMasterEnabled = prefs.isMasterEnabled,
+                    isMasterEnabled = if (userTouchedMaster) current.isMasterEnabled else prefs.isMasterEnabled,
                     loudnessMatchedAb = prefs.loudnessMatchedAb,
                     globalMixFallback = prefs.globalMixFallback,
-                    themeMode = theme,
-                    analyzerSlope = slope,
-                    analyzerPerformanceMode = perfMode,
+                    themeMode = if (userTouchedTheme) current.themeMode else theme,
+                    analyzerSlope = if (userTouchedSlope) current.analyzerSlope else slope,
+                    analyzerPerformanceMode = if (userTouchedPerfMode) current.analyzerPerformanceMode else perfMode,
                     showEstimatedBase = prefs.showEstimatedBase,
                     showPeakHold = prefs.showPeakHold,
-                    calibrationToneHz = prefs.calibrationToneHz.coerceIn(
+                    calibrationToneHz = prefs.calibrationToneHz.let {
+                        if (it.isFinite()) it else 1000f
+                    }.coerceIn(
                         DspEngineConstants.MIN_FREQ_HZ,
                         DspEngineConstants.MAX_FREQ_HZ,
                     ),
-                    deviceProfiles = prefs.deviceProfiles,
-                    customPresets = prefs.customPresets,
+                    deviceProfiles = mergedProfiles + (normalizedId to restoredProfile),
+                    customPresets = if (current.customPresets.isNotEmpty()) current.customPresets else prefs.customPresets,
                     activeProfile = restoredProfile,
+                    safetyBanner = safetyBanner,
                 )
             }
         }
@@ -133,6 +164,7 @@ class DecibelleStateHolder(
         device: OutputDeviceKey,
         allDevices: List<OutputDeviceKey>,
     ): SafetyTransitionPlan {
+        userTouchedDevice = true
         val normalized = OutputDeviceMatcher.normalizeDeviceKey(device)
         val normalizedList = allDevices
             .map(OutputDeviceMatcher::normalizeDeviceKey)
@@ -189,10 +221,23 @@ class DecibelleStateHolder(
     }
 
     fun setMasterEnabled(enabled: Boolean) {
+        userTouchedMaster = true
         _uiState.update { state ->
             state.copy(
                 isMasterEnabled = enabled,
                 isAbBypassActive = if (!enabled) false else state.isAbBypassActive,
+            )
+        }
+        scope.launch { repository.saveMasterEnabled(enabled) }
+    }
+
+    fun rollbackMasterEnabled(enabled: Boolean, statusMessage: String) {
+        userTouchedMaster = true
+        _uiState.update { state ->
+            state.copy(
+                isMasterEnabled = enabled,
+                isAbBypassActive = false,
+                diagnostics = state.diagnostics.copy(lastStatusMessage = statusMessage),
             )
         }
         scope.launch { repository.saveMasterEnabled(enabled) }
@@ -219,11 +264,13 @@ class DecibelleStateHolder(
     }
 
     fun updateActiveProfile(transform: (DspProfile) -> DspProfile) {
+        userTouchedProfile = true
         _uiState.update { state ->
             val updated = transform(state.activeProfile).copy(
                 updatedAtEpochMs = System.currentTimeMillis(),
             )
-            val safePreGain = updated.preGainDb.coerceIn(
+            val finitePreGain = if (updated.preGainDb.isFinite()) updated.preGainDb else state.activeProfile.preGainDb
+            val safePreGain = finitePreGain.coerceIn(
                 DspEngineConstants.MIN_PRE_GAIN_DB,
                 DspEngineConstants.MAX_PRE_GAIN_DB,
             )
@@ -238,6 +285,7 @@ class DecibelleStateHolder(
     }
 
     fun applyProfileToActiveDevice(profile: DspProfile, keepDeviceName: Boolean = true) {
+        userTouchedProfile = true
         _uiState.update { state ->
             val targetPreGain = EarSafetyGuard.sanitizePreGain(
                 profile.preGainDb,
@@ -287,16 +335,19 @@ class DecibelleStateHolder(
     }
 
     fun setThemeMode(mode: ThemeMode) {
+        userTouchedTheme = true
         _uiState.update { it.copy(themeMode = mode) }
         scope.launch { repository.saveThemeMode(mode) }
     }
 
     fun setAnalyzerSlope(slope: AnalyzerSlope) {
+        userTouchedSlope = true
         _uiState.update { it.copy(analyzerSlope = slope) }
         scope.launch { repository.saveAnalyzerSlope(slope) }
     }
 
     fun setAnalyzerPerformanceMode(mode: AnalyzerPerformanceMode) {
+        userTouchedPerfMode = true
         _uiState.update { it.copy(analyzerPerformanceMode = mode) }
         scope.launch { repository.saveAnalyzerPerformanceMode(mode) }
     }
@@ -327,6 +378,10 @@ class DecibelleStateHolder(
 
     fun setUiVisible(visible: Boolean) {
         _isUiVisible.value = visible
+    }
+
+    fun setAnalyzerVisible(visible: Boolean) {
+        _isAnalyzerVisible.value = visible
     }
 
     fun dismissSafetyBanner() {

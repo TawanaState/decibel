@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 
 private val Context.decibelleDataStore: DataStore<Preferences> by preferencesDataStore(name = "decibelle_prefs")
 
@@ -28,7 +31,7 @@ data class PersistedPreferences(
     val globalMixFallback: Boolean = true,
     val themeMode: String = ThemeMode.SYSTEM.name,
     val analyzerSlope: String = AnalyzerSlope.SLOPED_3.name,
-    val analyzerPerformanceMode: String = AnalyzerPerformanceMode.ECO.name,
+    val analyzerPerformanceMode: String? = null,
     val showEstimatedBase: Boolean = true,
     val showPeakHold: Boolean = true,
     val calibrationToneHz: Float = 1000f,
@@ -52,7 +55,18 @@ object ProfileJsonCodec {
     fun decodeDeviceProfiles(raw: String?): Map<String, DspProfile> {
         if (raw.isNullOrBlank()) return emptyMap()
         return runCatching { json.decodeFromString<Map<String, DspProfile>>(raw) }
-            .getOrDefault(emptyMap())
+            .getOrElse {
+                // Recover every valid entry individually so one corrupt profile never wipes all others.
+                val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+                    ?: return emptyMap()
+                buildMap {
+                    for ((key, element) in root) {
+                        runCatching { json.decodeFromJsonElement<DspProfile>(element) }
+                            .getOrNull()
+                            ?.let { put(key, it) }
+                    }
+                }
+            }
     }
 
     fun encodePresets(presets: List<DspProfile>): String =
@@ -61,7 +75,17 @@ object ProfileJsonCodec {
     fun decodePresets(raw: String?): List<DspProfile> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching { json.decodeFromString<List<DspProfile>>(raw) }
-            .getOrDefault(emptyList())
+            .getOrElse {
+                val root = runCatching { json.parseToJsonElement(raw) as? JsonArray }.getOrNull()
+                    ?: return emptyList()
+                buildList {
+                    for (element in root) {
+                        runCatching { json.decodeFromJsonElement<DspProfile>(element) }
+                            .getOrNull()
+                            ?.let { add(it) }
+                    }
+                }
+            }
     }
 
     fun defaultProfileForDevice(deviceId: String, displayName: String): DspProfile =
@@ -110,7 +134,7 @@ class ProfileRepository(private val context: Context) : ProfileStore {
                 globalMixFallback = prefs[Keys.GLOBAL_MIX_FALLBACK] ?: true,
                 themeMode = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name,
                 analyzerSlope = prefs[Keys.ANALYZER_SLOPE] ?: AnalyzerSlope.SLOPED_3.name,
-                analyzerPerformanceMode = prefs[Keys.ANALYZER_PERF_MODE] ?: AnalyzerPerformanceMode.ECO.name,
+                analyzerPerformanceMode = prefs[Keys.ANALYZER_PERF_MODE],
                 showEstimatedBase = prefs[Keys.SHOW_EST_BASE] ?: true,
                 showPeakHold = prefs[Keys.SHOW_PEAK_HOLD] ?: true,
                 calibrationToneHz = prefs[Keys.CALIBRATION_TONE_HZ] ?: 1000f,

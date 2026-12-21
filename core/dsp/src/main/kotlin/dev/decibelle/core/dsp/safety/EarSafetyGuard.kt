@@ -59,6 +59,7 @@ object EarSafetyGuard {
     const val NO_SAVED_GAIN: Float = Float.NaN
 
     private const val MAX_RAMP_MS = 2000
+    private const val SAFETY_DROP_RAMP_MS = 30
     private const val RISE_MS_PER_DB = 40
 
     fun evaluateTransition(
@@ -97,6 +98,7 @@ object EarSafetyGuard {
         val delta = target - from
         val ramp = when {
             abs(delta) < 1e-4f -> 0
+            delta < 0f && highSensitivity -> baseRamp.coerceAtMost(SAFETY_DROP_RAMP_MS)
             delta < 0f -> baseRamp
             else -> (baseRamp + (delta * RISE_MS_PER_DB).roundToInt()).coerceAtMost(MAX_RAMP_MS)
         }
