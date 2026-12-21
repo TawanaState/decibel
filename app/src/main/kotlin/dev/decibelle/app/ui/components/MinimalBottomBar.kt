@@ -46,8 +46,8 @@ private fun DecibelleTab.glyph(): PrecisionGlyph = when (this) {
     DecibelleTab.LAB -> PrecisionGlyph.LAB
 }
 
-private val DockShape = RoundedCornerShape(28.dp)
-private val ActivePillShape = RoundedCornerShape(20.dp)
+private val DockShape = RoundedCornerShape(24.dp)
+private val ActivePillShape = RoundedCornerShape(18.dp)
 private const val PILL_FADE_MS = 160
 
 /**
@@ -68,16 +68,16 @@ fun MinimalBottomBar(
             .fillMaxWidth()
             .background(palette.canvas)
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp)
+                .height(60.dp)
                 .clip(DockShape)
                 .background(palette.surfaceElevated, DockShape)
                 .border(1.dp, palette.hairline, DockShape)
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .padding(horizontal = 7.dp, vertical = 5.dp)
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -133,10 +133,10 @@ private fun DockTab(
             PrecisionGlyphIcon(
                 glyph = tab.glyph(),
                 color = glyphTint,
-                size = 20.dp,
+                size = 19.dp,
                 strokeWidth = if (selected) 1.9.dp else 1.5.dp,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(3.dp))
             Text(
                 text = tab.label,
                 style = MaterialTheme.typography.labelMedium.copy(

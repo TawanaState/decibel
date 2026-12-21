@@ -40,8 +40,10 @@
   Full `-6 .. +24 dB` low-end boost with toggleable **Clean Bass Punch** (tighter `95 Hz` sub shelf + proportional `250 Hz` mud-carve + subtle `850 Hz` harmonic growl) or classic raw `120 Hz` shelf.
 - **Nashville Number System Key, Bass Root & Chord Tracker:**  
   Zero-prompt passive key & chord estimation (`EST · FFT`) plus opt-in **Studio Bass Ear** (`AudioPlaybackCapture`, API 29+) featuring a 33-note semitone Goertzel bass detector (`B0–G3`), bass-anchored slash chords (`1 → 5/7 → 6m → 4`), manual key lock, and toggleable **Relative Major (`6m`)** vs **Minor Tonic (`1m`)** notation.
-- **Modern Floating Capsule Dock & Dual Themes:**  
-  Thicker, cleanly padded hairline capsule dock with **Retro-Sonic Linen** (`#FBF9F6` / `#3716AF`), **Matte Studio Dark** (`#0E0F12` / `#8E7BFF`), and **System Auto**.
+- **Per-Device Stereo L/R Balance & Slimmer Capsule Dock:**  
+  Attenuate-only L/R balance (`±12 dB`, zero clipping, saved per output device) in **Dynamics** with a live clickable `BAL` readout on **Console**, paired with a refined `60.dp` floating hairline capsule dock.
+- **Dual Signature Themes:**  
+  **Retro-Sonic Linen** (`#FBF9F6` / `#3716AF`), **Matte Studio Dark** (`#0E0F12` / `#8E7BFF`), and **System Auto** with tabular monospace (`tnum`) readouts.
 
 ## Install
 

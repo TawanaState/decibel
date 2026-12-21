@@ -33,6 +33,7 @@ import dev.decibelle.app.ui.theme.DecibelleTheme
 import dev.decibelle.app.ui.theme.MonoMicroLabelStyle
 import dev.decibelle.core.dsp.DspEngineConstants
 import dev.decibelle.core.dsp.math.BiquadCurveFitter
+import dev.decibelle.core.dsp.math.ChannelBalanceMath
 import dev.decibelle.core.dsp.model.DspProfile
 import dev.decibelle.core.dsp.model.MbcBandConfig
 import java.util.Locale
@@ -71,8 +72,33 @@ fun DynamicsScreen(
     ) {
         ScreenTitle(
             title = "DYNAMICS RACK",
-            subtitle = "Always-wired brickwall limiter & 4-band compressor / gate",
+            subtitle = "Stereo L/R balance, brickwall limiter & 4-band compressor / gate",
         )
+
+        // Per-Device Stereo L/R Balance (attenuate-only, zero clipping)
+        SectionContainer(title = "STEREO BALANCE (PER DEVICE)") {
+            val balanceBadge = when {
+                profile.channelBalanceDb <= -0.05f -> "LEFT"
+                profile.channelBalanceDb >= 0.05f -> "RIGHT"
+                else -> null
+            }
+            TactileFader(
+                label = "L / R Balance",
+                value = profile.channelBalanceDb,
+                valueRange = DspEngineConstants.MIN_BALANCE_DB..DspEngineConstants.MAX_BALANCE_DB,
+                valueFormatter = ChannelBalanceMath::formatBalance,
+                onValueChange = { next ->
+                    onUpdateProfile { it.copy(channelBalanceDb = next) }
+                },
+                detentValue = 0f,
+                badgeText = balanceBadge,
+            )
+            Text(
+                text = "Attenuates the opposite channel (zero clipping) · saved per output device. Double-tap to center.",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.inkMuted,
+            )
+        }
 
         // Brickwall Limiter Section
         SectionContainer(title = "BRICKWALL LIMITER (ALWAYS ARMED)") {

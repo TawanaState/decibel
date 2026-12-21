@@ -200,6 +200,17 @@ class StateHolderTest {
     }
 
     @Test
+    fun channelBalanceIsSanitizedAndClamped() = runTest {
+        val holder = newHolder()
+        advanceUntilIdle()
+        holder.updateActiveProfile { it.copy(channelBalanceDb = -20f) }
+        assertEquals(DspEngineConstants.MIN_BALANCE_DB, holder.uiState.value.activeProfile.channelBalanceDb, 0.001f)
+
+        holder.updateActiveProfile { it.copy(channelBalanceDb = Float.NaN) }
+        assertEquals(0f, holder.uiState.value.activeProfile.channelBalanceDb, 0.001f)
+    }
+
+    @Test
     fun harmonyKeyLockCyclesAndPersistsCleanly() = runTest {
         val holder = newHolder()
         advanceUntilIdle()

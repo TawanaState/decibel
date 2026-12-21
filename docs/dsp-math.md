@@ -37,6 +37,10 @@ Outputs are strictly sanitized against `NaN`/`Infinity` and clamped safely to `[
 - **Tier 1 (Passive `Visualizer` FFT):** Maps `200–4000 Hz` harmonics to a 12-bin chromagram, runs Krumhansl-Schmuckler / Temperley 24-key correlation with hysteresis, and classifies major/minor/dom7/dim/power chords honestly labeled `EST · FFT`.
 - **Tier 2 (Studio "Bass Ear" via `AudioPlaybackCapture`, API 29+):** Decimates 48 kHz mono PCM16 down to `6 kHz` (factor 8), runs a pre-allocated 33-note exact semitone Goertzel bank from **`B0 (30.87 Hz)` to `G3 (196.0 Hz)`** with 2nd/3rd harmonic confirmation, pairs it with a zero-allocation 4096-point radix-2 FFT chromagram, and outputs exact bass-anchored Nashville chords including slash chords (`5/7`, `1/3`, `6m`, `4`) in either **Relative Major (`6m`)** or **Minor Tonic (`1m`)** mode.
 
+## 9. Stereo L/R Balance (`ChannelBalanceMath`)
+
+Negative `channelBalanceDb` (`-12 dB .. 0`) favors **Left** by attenuating **Right**; positive (`0 .. +12 dB`) favors **Right** by attenuating **Left**. Attenuate-only scaling ensures neither channel ever exceeds `preGainDb`, preserving limiter headroom and ear-safety limits. Applied per channel in hardware via `DynamicsProcessing.setInputGainbyChannel(0, left)` / `(1, right)`.
+
 ## 3. ISO 226 Low-Volume Loudness (`Iso226Loudness`)
 
 Human ear sensitivity drops sharply at bass and extreme treble frequencies at low listening levels. When `ISO 226` is enabled, Decibelle applies an automatic **Post-EQ** contour proportional to attenuation depth below `0 dB` (ramping smoothly from `0` at `>= 0 dB` Pre-Gain to full compensation at `-30 dB`) scaled by the user's `intensity` (`0.0..1.0`). Because it runs in **Post-EQ**, the main Pre-EQ curve stays uncluttered and honest.

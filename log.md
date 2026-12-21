@@ -72,6 +72,17 @@
   - `app-release.apk`: `2,618,443 bytes` (~2.50 MiB, R8 full mode, SHA-256 `b4c2d0c0e257ca44eb12523f13fa61ca4549f815ae196a709c3f1b7b78b96ca3`)
   - `app-debug.apk`: `29,642,900 bytes` (~28.3 MiB, SHA-256 `67cb991cb94e467416d1714622dc654ee7106f3b79c9b4081be8954a6f9b2a61`)
   - `SHA256SUMS.txt`: `162 bytes`
+
+---
+
+## Release `v0.2.1` — Per-Device Stereo L/R Balance & Slimmer Capsule Dock
+**Status:** In Progress — running local DSP tests & CI
+- Added pure-Kotlin `ChannelBalanceMath.kt` + `ChannelBalanceMathTest.kt` (`±12 dB` attenuate-only stereo L/R balance so neither channel ever exceeds `preGainDb` / ear-safety cap).
+- Added backward-compatible `DspProfile.channelBalanceDb: Float = 0f` (saved per output device) and `NaN`/range sanitization in `DecibelleStateHolder`.
+- Wired true hardware per-channel input gain in `DynamicsEngineController` (`setInputGainByChannelIndex` on `Config.Builder`, `setInputGainbyChannel` on live `DynamicsProcessing` instance; centered during matched A/B bypass).
+- Placed `STEREO BALANCE (PER DEVICE)` fader at the top of `DynamicsScreen` + clickable `BAL` telemetry chip on `ConsoleScreen`.
+- Trimmed `MinimalBottomBar` floating capsule dock by ~10% (`68.dp -> 60.dp`, radii `24.dp/18.dp`, padding `6.dp/8.dp` outer and `7.dp/5.dp` inner, `19.dp` glyphs).
+- Bumped `versionCode = 3`, `versionName = "0.2.1"`.
 - **Antigravity Executor (concurrent):** Completed `versionCode=2`/`versionName="0.2.0"`, `BassEarCaptureService.kt` (API 29+ `mediaProjection` FGS + `AudioPlaybackCaptureConfiguration` + `MediaProjection.Callback`), `AndroidManifest.xml`, `strings.xml`, `ProfileRepository.kt`, `DecibelleStateHolder.kt` (`harmonyEnabled`, `nashvilleRelativeMajor`, `harmonySnapshot`, `isBassEarRunning`, key lock/cycle), Tier 1 passive FFT hook in `VisualizerPipeline.kt` + `DecibelleAudioService.kt`, `ConsoleScreen.kt` (`-6..+24 dB` Bass fader + `NashvilleHarmonyBar`), `LabScreen.kt` (`Clean Bass Punch`, `Nashville Harmony` settings, **Tawananyasha Mukoriwo** credits & GitHub links), `DecibelleRoot.kt` (`MediaProjectionManager` launcher), `StateHolderTest.kt`, `docs/dsp-math.md`, `docs/architecture.md`, and `README.md`.
 - **Claude Code Worker A (`opus`, high):** ✅ **Completed** `core/dsp/` — 12 pure-Kotlin DSP modules + 7 JUnit test suites. Local ARM64 run: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-arm64 ./gradlew -PjvmOnly=true :core:dsp:test` -> **`BUILD SUCCESSFUL in 5s` — 66/66 tests passed (0 failures, 0 errors, 0 skipped)**, zero `android.*` imports verified.
   - `AutoEqParserTest`: 8 · `BiquadCurveFitterTest`: 12 · `CalibrationSignalMathTest`: 9 · `DspSmokeTest`: 4 · `EarSafetyGuardTest`: 9 · `FftSpectrumProcessorTest`: 12 · `TiltAndIso226Test`: 12.

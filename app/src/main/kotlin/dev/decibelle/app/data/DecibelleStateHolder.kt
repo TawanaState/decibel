@@ -7,6 +7,7 @@ import dev.decibelle.core.dsp.harmony.HarmonySnapshot
 import dev.decibelle.core.dsp.harmony.HarmonySourceMode
 import dev.decibelle.core.dsp.harmony.MusicalKey
 import dev.decibelle.core.dsp.harmony.NashvilleHarmonyTracker
+import dev.decibelle.core.dsp.math.ChannelBalanceMath
 import dev.decibelle.core.dsp.model.AnalyzerPerformanceMode
 import dev.decibelle.core.dsp.model.AnalyzerSlope
 import dev.decibelle.core.dsp.model.DspDiagnostics
@@ -294,7 +295,8 @@ class DecibelleStateHolder(
                 DspEngineConstants.MIN_PRE_GAIN_DB,
                 DspEngineConstants.MAX_PRE_GAIN_DB,
             )
-            val sanitized = updated.copy(preGainDb = safePreGain)
+            val safeBalance = ChannelBalanceMath.sanitizeBalanceDb(updated.channelBalanceDb)
+            val sanitized = updated.copy(preGainDb = safePreGain, channelBalanceDb = safeBalance)
             val updatedMap = state.deviceProfiles + (state.activeDevice.id to sanitized)
             state.copy(
                 activeProfile = sanitized,

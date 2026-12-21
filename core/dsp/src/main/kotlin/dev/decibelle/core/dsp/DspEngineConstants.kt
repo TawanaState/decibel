@@ -22,6 +22,10 @@ object DspEngineConstants {
     const val MIN_PRE_GAIN_DB: Float = -30.0f
     const val MAX_PRE_GAIN_DB: Float = 14.0f
 
+    /** Stereo L/R balance range (attenuate-only: negative favors Left, positive favors Right). */
+    const val MIN_BALANCE_DB: Float = -12.0f
+    const val MAX_BALANCE_DB: Float = 12.0f
+
     const val MIN_EQ_GAIN_DB: Float = -24.0f
     const val MAX_EQ_GAIN_DB: Float = 24.0f
 

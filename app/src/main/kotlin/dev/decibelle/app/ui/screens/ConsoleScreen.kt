@@ -39,6 +39,7 @@ import dev.decibelle.app.ui.theme.MonoReadoutStyle
 import dev.decibelle.core.dsp.DspEngineConstants
 import dev.decibelle.core.dsp.harmony.HarmonySnapshot
 import dev.decibelle.core.dsp.math.BiquadCurveFitter
+import dev.decibelle.core.dsp.math.ChannelBalanceMath
 import dev.decibelle.core.dsp.model.DspProfile
 import dev.decibelle.core.dsp.model.EqNode
 import dev.decibelle.core.dsp.model.FilterType
@@ -46,6 +47,7 @@ import dev.decibelle.core.dsp.model.RtaFrame
 import dev.decibelle.core.dsp.safety.OutputDeviceMatcher
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 
 @Composable
 fun ConsoleScreen(
@@ -287,6 +289,11 @@ fun ConsoleScreen(
                 TelemetryChip(
                     label = "LIM ${String.format(Locale.US, "%.1f", profile.limiter.thresholdDb)} dBFS",
                     active = profile.limiter.enabled && state.isMasterEnabled,
+                    onClick = onOpenDynamics,
+                )
+                TelemetryChip(
+                    label = ChannelBalanceMath.formatBalanceCompact(profile.channelBalanceDb),
+                    active = abs(profile.channelBalanceDb) >= 0.05f,
                     onClick = onOpenDynamics,
                 )
                 TelemetryChip(

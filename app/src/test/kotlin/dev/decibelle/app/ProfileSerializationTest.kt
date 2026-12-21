@@ -20,6 +20,7 @@ class ProfileSerializationTest {
             id = "device:speaker",
             name = "Phone speaker",
             preGainDb = 6.5f,
+            channelBalanceDb = -2.5f,
             eqNodes = listOf(
                 EqNode("n1", 80f, -2.5f, 0.71f, FilterType.HIGH_PASS, true),
                 EqNode("n2", 2400f, 3.0f, 1.4f, FilterType.PEAKING, true),

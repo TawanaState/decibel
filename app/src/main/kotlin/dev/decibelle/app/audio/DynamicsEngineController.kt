@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.annotation.MainThread
 import dev.decibelle.core.dsp.DspEngineConstants
 import dev.decibelle.core.dsp.math.BiquadCurveFitter
+import dev.decibelle.core.dsp.math.ChannelBalanceMath
 import dev.decibelle.core.dsp.math.Iso226Loudness
 import dev.decibelle.core.dsp.math.LoudnessMatchCalculator
 import dev.decibelle.core.dsp.model.DspProfile
@@ -106,6 +107,8 @@ class DynamicsEngineController(private val listener: Listener) {
     private var mbcBands: List<MbcBandConfig> = DspProfile.defaultMbcBands()
     private var limiter: LimiterConfig = LimiterConfig()
     private var inputGainDb = 0f
+    private var leftInputGainDb = 0f
+    private var rightInputGainDb = 0f
 
     // Caches for the expensive curve fit.
     private var fittedProfileKey: Pair<Any, Any>? = null
@@ -161,13 +164,22 @@ class DynamicsEngineController(private val listener: Listener) {
             reconcile()
             return
         }
-        val newInput = computeInputGain(state ?: return)
-        if (newInput == inputGainDb) return
+        val sCurrent = state ?: return
+        val newInput = computeInputGain(sCurrent)
+        val stereo = if (mode == Mode.PROCESSING) {
+            ChannelBalanceMath.computeStereoInputGains(newInput, sCurrent.profile.channelBalanceDb)
+        } else {
+            ChannelBalanceMath.computeStereoInputGains(newInput, 0f)
+        }
+        if (newInput == inputGainDb && stereo.leftDb == leftInputGainDb && stereo.rightDb == rightInputGainDb) return
         inputGainDb = newInput
+        leftInputGainDb = stereo.leftDb
+        rightInputGainDb = stereo.rightDb
         if (mode != Mode.PROCESSING && mode != Mode.MATCHED_BYPASS) return
         for (entry in entries.values) {
             try {
-                entry.effect.setInputGainAllChannelsTo(newInput)
+                entry.effect.setInputGainbyChannel(0, leftInputGainDb)
+                entry.effect.setInputGainbyChannel(1, rightInputGainDb)
             } catch (e: RuntimeException) {
                 Log.w(TAG, "Input gain update failed on session ${entry.sessionId}", e)
             }
@@ -345,7 +357,8 @@ class DynamicsEngineController(private val listener: Listener) {
     private fun renderParams() {
         val s = state
         val prevMode = mode
-        val prevInputGain = inputGainDb
+        val prevLeftGain = leftInputGainDb
+        val prevRightGain = rightInputGainDb
         val prevPreEqEnabled = preEqEnabled
         val prevPreEq = preEqGains.copyOf()
         val prevMbcEnabled = mbcEnabled
@@ -365,6 +378,13 @@ class DynamicsEngineController(private val listener: Listener) {
         limiter = s.profile.limiter
         mbcBands = normalizeMbcBands(s.profile.mbcBands)
         inputGainDb = computeInputGain(s)
+        val stereo = if (mode == Mode.PROCESSING) {
+            ChannelBalanceMath.computeStereoInputGains(inputGainDb, s.profile.channelBalanceDb)
+        } else {
+            ChannelBalanceMath.computeStereoInputGains(inputGainDb, 0f)
+        }
+        leftInputGainDb = stereo.leftDb
+        rightInputGainDb = stereo.rightDb
 
         if (mode == Mode.PROCESSING) {
             val profile = s.profile
@@ -397,7 +417,7 @@ class DynamicsEngineController(private val listener: Listener) {
         }
 
         val modeChanged = prevMode != mode
-        if (modeChanged || inputGainDb != prevInputGain) gainVersion++
+        if (modeChanged || leftInputGainDb != prevLeftGain || rightInputGainDb != prevRightGain) gainVersion++
         if (modeChanged || preEqEnabled != prevPreEqEnabled || !preEqGains.contentEquals(prevPreEq)) preEqVersion++
         if (modeChanged || mbcEnabled != prevMbcEnabled || mbcBands != prevMbcBands) mbcVersion++
         if (modeChanged || postEqEnabled != prevPostEqEnabled || !postEqGains.contentEquals(prevPostEq)) postEqVersion++
@@ -426,7 +446,8 @@ class DynamicsEngineController(private val listener: Listener) {
         try {
             if (shouldEnableEffect()) {
                 if (entry.appliedGainVersion != gainVersion) {
-                    effect.setInputGainAllChannelsTo(inputGainDb)
+                    effect.setInputGainbyChannel(0, leftInputGainDb)
+                    effect.setInputGainbyChannel(1, rightInputGainDb)
                     entry.appliedGainVersion = gainVersion
                 }
                 if (entry.appliedPreEqVersion != preEqVersion) {
@@ -477,7 +498,8 @@ class DynamicsEngineController(private val listener: Listener) {
             /* postEqBandCount = */ MAX_EQ_BANDS,
             /* limiterInUse = */ true,
         )
-            .setInputGainAllChannelsTo(if (shouldEnableEffect()) inputGainDb else 0f)
+            .setInputGainByChannelIndex(0, if (shouldEnableEffect()) leftInputGainDb else 0f)
+            .setInputGainByChannelIndex(1, if (shouldEnableEffect()) rightInputGainDb else 0f)
             .setPreEqAllChannelsTo(buildEq(preEqEnabled, preEqGains))
             .setMbcAllChannelsTo(buildMbc())
             .setPostEqAllChannelsTo(buildEq(postEqEnabled, postEqGains))

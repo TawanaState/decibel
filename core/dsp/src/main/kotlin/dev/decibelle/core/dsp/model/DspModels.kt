@@ -100,6 +100,7 @@ data class DspProfile(
     val id: String,
     val name: String,
     val preGainDb: Float = 0f,
+    val channelBalanceDb: Float = 0f,
     val eqNodes: List<EqNode> = defaultEqNodes(),
     val mbcEnabled: Boolean = false,
     val mbcBands: List<MbcBandConfig> = defaultMbcBands(),
