@@ -76,13 +76,20 @@
 ---
 
 ## Release `v0.2.1` — Per-Device Stereo L/R Balance & Slimmer Capsule Dock
-**Status:** In Progress — running local DSP tests & CI
+**Status:** ✅ PUBLISHED — [`v0.2.1`](https://github.com/TawanaState/decibel/releases/tag/v0.2.1)
 - Added pure-Kotlin `ChannelBalanceMath.kt` + `ChannelBalanceMathTest.kt` (`±12 dB` attenuate-only stereo L/R balance so neither channel ever exceeds `preGainDb` / ear-safety cap).
 - Added backward-compatible `DspProfile.channelBalanceDb: Float = 0f` (saved per output device) and `NaN`/range sanitization in `DecibelleStateHolder`.
 - Wired true hardware per-channel input gain in `DynamicsEngineController` (`setInputGainByChannelIndex` on `Config.Builder`, `setInputGainbyChannel` on live `DynamicsProcessing` instance; centered during matched A/B bypass).
 - Placed `STEREO BALANCE (PER DEVICE)` fader at the top of `DynamicsScreen` + clickable `BAL` telemetry chip on `ConsoleScreen`.
 - Trimmed `MinimalBottomBar` floating capsule dock by ~10% (`68.dp -> 60.dp`, radii `24.dp/18.dp`, padding `6.dp/8.dp` outer and `7.dp/5.dp` inner, `19.dp` glyphs).
 - Bumped `versionCode = 3`, `versionName = "0.2.1"`.
+- Local ARM64 pure-JVM `:core:dsp:test`: **87/87 passed** (`BUILD SUCCESSFUL in 3s`).
+- CI Run [`50779429742`](https://github.com/TawanaState/decibel/actions/runs/50779429742) (`70d8816`): `success` in `2m31s`.
+- Release Run [`50779971302`](https://github.com/TawanaState/decibel/actions/runs/50779971302) (`v0.2.1`): `success` (`Build, Lint & Test in 53s` + `Publish GitHub Release in 8s`).
+- **GitHub Release:** [`https://github.com/TawanaState/decibel/releases/tag/v0.2.1`](https://github.com/TawanaState/decibel/releases/tag/v0.2.1)
+  - `app-release.apk`: `2,618,443 bytes` (~2.50 MiB, R8 full mode, SHA-256 `a802426ae047c681b43e0073b891c4927a80f465d2f73c52de7dc7c776dafad7`)
+  - `app-debug.apk`: `29,659,284 bytes` (~28.3 MiB, SHA-256 `d1abd5a433f3dfb37408e793a8c50da81e23533dabe25e8672b82edabfe89fb0`)
+  - `SHA256SUMS.txt`: `162 bytes`
 - **Antigravity Executor (concurrent):** Completed `versionCode=2`/`versionName="0.2.0"`, `BassEarCaptureService.kt` (API 29+ `mediaProjection` FGS + `AudioPlaybackCaptureConfiguration` + `MediaProjection.Callback`), `AndroidManifest.xml`, `strings.xml`, `ProfileRepository.kt`, `DecibelleStateHolder.kt` (`harmonyEnabled`, `nashvilleRelativeMajor`, `harmonySnapshot`, `isBassEarRunning`, key lock/cycle), Tier 1 passive FFT hook in `VisualizerPipeline.kt` + `DecibelleAudioService.kt`, `ConsoleScreen.kt` (`-6..+24 dB` Bass fader + `NashvilleHarmonyBar`), `LabScreen.kt` (`Clean Bass Punch`, `Nashville Harmony` settings, **Tawananyasha Mukoriwo** credits & GitHub links), `DecibelleRoot.kt` (`MediaProjectionManager` launcher), `StateHolderTest.kt`, `docs/dsp-math.md`, `docs/architecture.md`, and `README.md`.
 - **Claude Code Worker A (`opus`, high):** ✅ **Completed** `core/dsp/` — 12 pure-Kotlin DSP modules + 7 JUnit test suites. Local ARM64 run: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-arm64 ./gradlew -PjvmOnly=true :core:dsp:test` -> **`BUILD SUCCESSFUL in 5s` — 66/66 tests passed (0 failures, 0 errors, 0 skipped)**, zero `android.*` imports verified.
   - `AutoEqParserTest`: 8 · `BiquadCurveFitterTest`: 12 · `CalibrationSignalMathTest`: 9 · `DspSmokeTest`: 4 · `EarSafetyGuardTest`: 9 · `FftSpectrumProcessorTest`: 12 · `TiltAndIso226Test`: 12.
