@@ -1,0 +1,1 @@
+Read BLUEPRINT.md before making any plan or code changes. Follow all Hard Technical Guardrails in Section 6. Do not attempt local Android SDK builds on this ARM64 host—commit, push to GitHub, and verify builds with gh run watch / gh run view --log-failed.
