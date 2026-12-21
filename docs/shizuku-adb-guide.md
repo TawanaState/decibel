@@ -25,12 +25,12 @@ adb shell dumpsys package dev.decibelle.app | grep DUMP
 
 This grant persists across reboots until the app is uninstalled.
 
-## Option B — Shizuku (Wireless, On-Device)
+## Option B — Shizuku Status & Authorization (Optional)
 
 1. Install and start **Shizuku** (using Wireless Debugging on Android 11+).
-2. Open Decibelle → **Lab** tab → **Advanced Session Discovery**.
-3. Tap **Grant via Shizuku** and approve the prompt.
-4. Decibelle uses strictly public Shizuku 13.x APIs (`pingBinder`, `isPreV11`, `checkSelfPermission`, `requestPermission`) to check and maintain status cleanly without calling undocumented private APIs.
+2. Open Decibelle → **Lab** tab → **Engine & Session Coverage**.
+3. Tap **Auth Shizuku** and approve the prompt.
+4. Decibelle uses strictly public Shizuku 13.x APIs (`pingBinder`, `isPreV11`, `checkSelfPermission`, `requestPermission`) and **never** invokes undocumented private `newProcess` APIs. Because of that, Shizuku authorization verifies availability/status honestly, while the one-time **ADB command above** is the direct, reliable way to grant `android.permission.DUMP`.
 
 ## Troubleshooting
 

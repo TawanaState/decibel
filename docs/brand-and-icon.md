@@ -37,7 +37,9 @@ A single geometric mark built from three audio primitives:
 
 | Asset | Path | Purpose |
 | :--- | :--- | :--- |
-| Master SVG | `docs/assets/decibelle-icon.svg` | README, docs, marketing, crisp scaling at any size |
+| Master SVG (Linen) | `docs/assets/decibelle-icon.svg` | README light theme, docs, crisp scaling at any size |
+| Master SVG (Dark) | `docs/assets/decibelle-icon-dark.svg` | README dark theme (`<picture>`), dark presentations |
+| Monochrome SVG Mark | `docs/assets/decibelle-mark-mono.svg` | Status bars, tiles, favicons, inline UI marks |
 | Adaptive background | `app/src/main/res/drawable/ic_launcher_background.xml` | Warm Linen with subtle drafting micro-grid |
 | Adaptive foreground | `app/src/main/res/drawable/ic_launcher_foreground.xml` | Deep Violet-Blue curve + crest node (66dp safe zone) |
 | Monochrome themed | `app/src/main/res/drawable/ic_launcher_monochrome.xml` | Android 13+ Material You themed launcher icons |

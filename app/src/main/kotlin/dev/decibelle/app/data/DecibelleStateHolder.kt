@@ -1,0 +1,347 @@
+package dev.decibelle.app.data
+
+import androidx.compose.runtime.Immutable
+import dev.decibelle.app.ui.theme.ThemeMode
+import dev.decibelle.core.dsp.DspEngineConstants
+import dev.decibelle.core.dsp.model.AnalyzerPerformanceMode
+import dev.decibelle.core.dsp.model.AnalyzerSlope
+import dev.decibelle.core.dsp.model.DspDiagnostics
+import dev.decibelle.core.dsp.model.DspProfile
+import dev.decibelle.core.dsp.model.OutputDeviceKey
+import dev.decibelle.core.dsp.model.OutputRouteType
+import dev.decibelle.core.dsp.model.RtaFrame
+import dev.decibelle.core.dsp.model.SafetyTransitionPlan
+import dev.decibelle.core.dsp.presets.BuiltInPresets
+import dev.decibelle.core.dsp.safety.EarSafetyGuard
+import dev.decibelle.core.dsp.safety.OutputDeviceMatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.Locale
+import java.util.UUID
+
+enum class CalibrationMode {
+    OFF,
+    PINK_NOISE,
+    LOG_SWEEP,
+    REFERENCE_TONE,
+}
+
+@Immutable
+data class EarSafetyBanner(
+    val message: String,
+    val timestampMs: Long,
+)
+
+@Immutable
+data class DecibelleUiState(
+    val isMasterEnabled: Boolean = false,
+    val isAbBypassActive: Boolean = false,
+    val loudnessMatchedAb: Boolean = true,
+    val globalMixFallback: Boolean = true,
+    val activeDevice: OutputDeviceKey = OutputDeviceKey("speaker", "Phone speaker", OutputRouteType.SPEAKER),
+    val knownDevices: List<OutputDeviceKey> = listOf(
+        OutputDeviceKey("speaker", "Phone speaker", OutputRouteType.SPEAKER),
+    ),
+    val activeProfile: DspProfile = BuiltInPresets.all.first(),
+    val deviceProfiles: Map<String, DspProfile> = emptyMap(),
+    val customPresets: List<DspProfile> = emptyList(),
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val analyzerSlope: AnalyzerSlope = AnalyzerSlope.SLOPED_3,
+    val analyzerPerformanceMode: AnalyzerPerformanceMode = AnalyzerPerformanceMode.ECO,
+    val showEstimatedBase: Boolean = true,
+    val showPeakHold: Boolean = true,
+    val rtaPermissionGranted: Boolean = false,
+    val calibrationMode: CalibrationMode = CalibrationMode.OFF,
+    val calibrationToneHz: Float = 1000f,
+    val diagnostics: DspDiagnostics = DspDiagnostics(),
+    val safetyBanner: EarSafetyBanner? = null,
+)
+
+/**
+ * Central state coordinator separating low-frequency UI state from high-frequency [RtaFrame] updates
+ * so live spectrum rendering triggers zero Compose recompositions per second.
+ */
+class DecibelleStateHolder(
+    private val repository: ProfileStore,
+    private val scope: CoroutineScope,
+    initialLowRamDevice: Boolean = false,
+) {
+    private val defaultPerfMode = if (initialLowRamDevice) {
+        AnalyzerPerformanceMode.ECO
+    } else {
+        AnalyzerPerformanceMode.BALANCED
+    }
+
+    private val _uiState = MutableStateFlow(
+        DecibelleUiState(analyzerPerformanceMode = defaultPerfMode),
+    )
+    val uiState: StateFlow<DecibelleUiState> = _uiState.asStateFlow()
+
+    private val _rtaFrame = MutableStateFlow(RtaFrame())
+    val rtaFrame: StateFlow<RtaFrame> = _rtaFrame.asStateFlow()
+
+    private val _isUiVisible = MutableStateFlow(false)
+    val isUiVisible: StateFlow<Boolean> = _isUiVisible.asStateFlow()
+
+    private val _reclaimTrigger = MutableStateFlow(0L)
+    val reclaimTrigger: StateFlow<Long> = _reclaimTrigger.asStateFlow()
+
+    private var saveProfilesJob: Job? = null
+
+    init {
+        scope.launch {
+            val prefs = repository.preferencesFlow.first()
+            val theme = runCatching { ThemeMode.valueOf(prefs.themeMode) }.getOrDefault(ThemeMode.SYSTEM)
+            val slope = runCatching { AnalyzerSlope.valueOf(prefs.analyzerSlope) }.getOrDefault(AnalyzerSlope.SLOPED_3)
+            val perfMode = runCatching {
+                AnalyzerPerformanceMode.valueOf(prefs.analyzerPerformanceMode)
+            }.getOrDefault(defaultPerfMode)
+
+            _uiState.update { current ->
+                val normalizedId = OutputDeviceMatcher.normalizeDeviceKey(current.activeDevice).id
+                val restoredProfile = prefs.deviceProfiles[normalizedId]
+                    ?: ProfileJsonCodec.defaultProfileForDevice(normalizedId, current.activeDevice.displayName)
+                current.copy(
+                    isMasterEnabled = prefs.isMasterEnabled,
+                    loudnessMatchedAb = prefs.loudnessMatchedAb,
+                    globalMixFallback = prefs.globalMixFallback,
+                    themeMode = theme,
+                    analyzerSlope = slope,
+                    analyzerPerformanceMode = perfMode,
+                    showEstimatedBase = prefs.showEstimatedBase,
+                    showPeakHold = prefs.showPeakHold,
+                    calibrationToneHz = prefs.calibrationToneHz.coerceIn(
+                        DspEngineConstants.MIN_FREQ_HZ,
+                        DspEngineConstants.MAX_FREQ_HZ,
+                    ),
+                    deviceProfiles = prefs.deviceProfiles,
+                    customPresets = prefs.customPresets,
+                    activeProfile = restoredProfile,
+                )
+            }
+        }
+    }
+
+    fun onOutputDeviceChanged(
+        device: OutputDeviceKey,
+        allDevices: List<OutputDeviceKey>,
+    ): SafetyTransitionPlan {
+        val normalized = OutputDeviceMatcher.normalizeDeviceKey(device)
+        val normalizedList = allDevices
+            .map(OutputDeviceMatcher::normalizeDeviceKey)
+            .distinctBy { it.id }
+            .ifEmpty { listOf(normalized) }
+
+        val current = _uiState.value
+        val previousRoute = current.activeDevice.routeType
+        val previousGain = current.activeProfile.preGainDb
+
+        val savedProfile = current.deviceProfiles[normalized.id]
+        val savedGain = savedProfile?.preGainDb ?: EarSafetyGuard.NO_SAVED_GAIN
+
+        val plan = EarSafetyGuard.evaluateTransition(
+            fromRoute = previousRoute,
+            fromPreGainDb = previousGain,
+            toRoute = normalized.routeType,
+            savedTargetPreGainDb = savedGain,
+        )
+
+        val baseProfile = savedProfile
+            ?: ProfileJsonCodec.defaultProfileForDevice(normalized.id, normalized.displayName)
+        val safeProfile = baseProfile.copy(
+            preGainDb = plan.targetPreGainDb,
+            updatedAtEpochMs = System.currentTimeMillis(),
+        )
+
+        val banner = if (plan.wasClamped && !plan.reason.isNullOrBlank()) {
+            EarSafetyBanner(message = plan.reason!!, timestampMs = System.currentTimeMillis())
+        } else {
+            current.safetyBanner
+        }
+
+        _uiState.update { state ->
+            val updatedMap = state.deviceProfiles + (normalized.id to safeProfile)
+            state.copy(
+                activeDevice = normalized,
+                knownDevices = normalizedList,
+                activeProfile = safeProfile,
+                deviceProfiles = updatedMap,
+                safetyBanner = banner,
+            )
+        }
+        schedulePersistDeviceProfiles()
+        return plan
+    }
+
+    fun publishRtaFrame(frame: RtaFrame) {
+        _rtaFrame.value = frame
+    }
+
+    fun updateDiagnostics(transform: (DspDiagnostics) -> DspDiagnostics) {
+        _uiState.update { state -> state.copy(diagnostics = transform(state.diagnostics)) }
+    }
+
+    fun setMasterEnabled(enabled: Boolean) {
+        _uiState.update { state ->
+            state.copy(
+                isMasterEnabled = enabled,
+                isAbBypassActive = if (!enabled) false else state.isAbBypassActive,
+            )
+        }
+        scope.launch { repository.saveMasterEnabled(enabled) }
+    }
+
+    fun toggleMasterEnabled(): Boolean {
+        val next = !_uiState.value.isMasterEnabled
+        setMasterEnabled(next)
+        return next
+    }
+
+    fun setAbBypass(active: Boolean) {
+        _uiState.update { it.copy(isAbBypassActive = active) }
+    }
+
+    fun setCalibrationMode(mode: CalibrationMode) {
+        _uiState.update { it.copy(calibrationMode = mode) }
+    }
+
+    fun setCalibrationToneHz(hz: Float) {
+        val clamped = hz.coerceIn(DspEngineConstants.MIN_FREQ_HZ, DspEngineConstants.MAX_FREQ_HZ)
+        _uiState.update { it.copy(calibrationToneHz = clamped) }
+        scope.launch { repository.saveCalibrationToneHz(clamped) }
+    }
+
+    fun updateActiveProfile(transform: (DspProfile) -> DspProfile) {
+        _uiState.update { state ->
+            val updated = transform(state.activeProfile).copy(
+                updatedAtEpochMs = System.currentTimeMillis(),
+            )
+            val safePreGain = updated.preGainDb.coerceIn(
+                DspEngineConstants.MIN_PRE_GAIN_DB,
+                DspEngineConstants.MAX_PRE_GAIN_DB,
+            )
+            val sanitized = updated.copy(preGainDb = safePreGain)
+            val updatedMap = state.deviceProfiles + (state.activeDevice.id to sanitized)
+            state.copy(
+                activeProfile = sanitized,
+                deviceProfiles = updatedMap,
+            )
+        }
+        schedulePersistDeviceProfiles()
+    }
+
+    fun applyProfileToActiveDevice(profile: DspProfile, keepDeviceName: Boolean = true) {
+        _uiState.update { state ->
+            val targetPreGain = EarSafetyGuard.sanitizePreGain(
+                profile.preGainDb,
+                state.activeDevice.routeType,
+            )
+            val applied = profile.copy(
+                id = "device:${state.activeDevice.id}",
+                name = if (keepDeviceName) state.activeDevice.displayName else profile.name,
+                preGainDb = targetPreGain,
+                updatedAtEpochMs = System.currentTimeMillis(),
+            )
+            val clamped = targetPreGain != profile.preGainDb
+            val banner = if (clamped) {
+                EarSafetyBanner(
+                    message = "Preset pre-gain capped to ${String.format(Locale.US, "%.1f", targetPreGain)} dB for ear safety on ${state.activeDevice.displayName}.",
+                    timestampMs = System.currentTimeMillis(),
+                )
+            } else {
+                state.safetyBanner
+            }
+            state.copy(
+                activeProfile = applied,
+                deviceProfiles = state.deviceProfiles + (state.activeDevice.id to applied),
+                safetyBanner = banner,
+            )
+        }
+        schedulePersistDeviceProfiles()
+    }
+
+    fun saveCustomPreset(name: String) {
+        val cleanName = name.trim().ifEmpty { "Custom Preset" }
+        val current = _uiState.value.activeProfile
+        val preset = current.copy(
+            id = "custom:${UUID.randomUUID()}",
+            name = cleanName,
+            updatedAtEpochMs = System.currentTimeMillis(),
+        )
+        val updatedPresets = _uiState.value.customPresets + preset
+        _uiState.update { it.copy(customPresets = updatedPresets) }
+        scope.launch { repository.saveCustomPresets(updatedPresets) }
+    }
+
+    fun deleteCustomPreset(id: String) {
+        val updatedPresets = _uiState.value.customPresets.filterNot { it.id == id }
+        _uiState.update { it.copy(customPresets = updatedPresets) }
+        scope.launch { repository.saveCustomPresets(updatedPresets) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        _uiState.update { it.copy(themeMode = mode) }
+        scope.launch { repository.saveThemeMode(mode) }
+    }
+
+    fun setAnalyzerSlope(slope: AnalyzerSlope) {
+        _uiState.update { it.copy(analyzerSlope = slope) }
+        scope.launch { repository.saveAnalyzerSlope(slope) }
+    }
+
+    fun setAnalyzerPerformanceMode(mode: AnalyzerPerformanceMode) {
+        _uiState.update { it.copy(analyzerPerformanceMode = mode) }
+        scope.launch { repository.saveAnalyzerPerformanceMode(mode) }
+    }
+
+    fun setShowEstimatedBase(show: Boolean) {
+        _uiState.update { it.copy(showEstimatedBase = show) }
+        scope.launch { repository.saveShowEstimatedBase(show) }
+    }
+
+    fun setShowPeakHold(show: Boolean) {
+        _uiState.update { it.copy(showPeakHold = show) }
+        scope.launch { repository.saveShowPeakHold(show) }
+    }
+
+    fun setLoudnessMatchedAb(enabled: Boolean) {
+        _uiState.update { it.copy(loudnessMatchedAb = enabled) }
+        scope.launch { repository.saveLoudnessMatchedAb(enabled) }
+    }
+
+    fun setGlobalMixFallback(enabled: Boolean) {
+        _uiState.update { it.copy(globalMixFallback = enabled) }
+        scope.launch { repository.saveGlobalMixFallback(enabled) }
+    }
+
+    fun setRtaPermissionGranted(granted: Boolean) {
+        _uiState.update { it.copy(rtaPermissionGranted = granted) }
+    }
+
+    fun setUiVisible(visible: Boolean) {
+        _isUiVisible.value = visible
+    }
+
+    fun dismissSafetyBanner() {
+        _uiState.update { it.copy(safetyBanner = null) }
+    }
+
+    fun requestReclaimEffects() {
+        _reclaimTrigger.value = System.currentTimeMillis()
+    }
+
+    private fun schedulePersistDeviceProfiles() {
+        saveProfilesJob?.cancel()
+        saveProfilesJob = scope.launch {
+            delay(250L)
+            repository.saveDeviceProfiles(_uiState.value.deviceProfiles)
+        }
+    }
+}

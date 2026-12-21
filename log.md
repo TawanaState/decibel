@@ -19,7 +19,18 @@
 ---
 
 ## Milestone 0 — Skeleton, Scalable Icon, Dual Theme & CI Pipeline
-**Status:** Pushed — awaiting GitHub Actions CI
+**Status:** ✅ GREEN CI (`3f79af5`)
+- GitHub Actions Run [`50761402719`](https://github.com/TawanaState/decibel/actions/runs/50761402719): `success` in `4m5s` — `:core:dsp:test`, `:app:testDebugUnitTest`, `:app:lintDebug`, `:app:assembleDebug`, `:app:assembleRelease` (R8 full mode), and APK artifact upload (7-day retention) all passed on first attempt.
+
+---
+
+## Parallel Sprint — Milestones 1–4 (Disjoint Multi-Agent Execution)
+**Status:** In Progress
+- **Claude Code Worker A (`opus`, high):** ✅ **Completed** `core/dsp/` — 12 pure-Kotlin DSP modules + 7 JUnit test suites. Local ARM64 run: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-arm64 ./gradlew -PjvmOnly=true :core:dsp:test` -> **`BUILD SUCCESSFUL in 5s` — 66/66 tests passed (0 failures, 0 errors, 0 skipped)**, zero `android.*` imports verified.
+  - `AutoEqParserTest`: 8 · `BiquadCurveFitterTest`: 12 · `CalibrationSignalMathTest`: 9 · `DspSmokeTest`: 4 · `EarSafetyGuardTest`: 9 · `FftSpectrumProcessorTest`: 12 · `TiltAndIso226Test`: 12.
+- **Claude Code Worker B (`opus`, high):** ✅ **Completed** `app/.../audio/` (9 files: `DumpSessionParser.kt`, `ShizukuDumpHelper.kt`, `DynamicsEngineController.kt`, `AudioSessionTracker.kt`, `DecibelleNotificationListener.kt`, `OutputRouteMonitor.kt`, `VisualizerPipeline.kt`, `CalibrationAudioPlayer.kt`, `DecibelleAudioService.kt`) + `DumpSessionParserTest.kt` (11 test cases). Zero legacy Effect APIs, zero `Shizuku.newProcess`, zero mutable `PendingIntent`s.
+- **Claude Code Worker C (`opus`, high):** ✅ **Completed** `app/.../ui/components/` — `EqRtaCanvas.kt` (zero-alloc `Path` reuse, draw-phase-only `RtaFrame` read for 0 recompositions/sec, cached `TextMeasurer` labels, 128-point pre-sampled EQ curve, 44dp node drag target, floating node readout pill, LP/HP pinned at 0 dB, limiter LED), `TactileFader.kt` (calibrated ticks, 1.8% magnetic detent snap + haptic, danger zone tint, TalkBack semantics), `PrecisionHeader.kt`, `MinimalBottomBar.kt`, and `PrecisionGlyphs.kt` (zero `material-icons-extended` bloat).
+- **Antigravity Executor (concurrent):** Completed `ProfileRepository.kt`, `DecibelleStateHolder.kt`, `DecibelleTileService.kt`, `DecibelleApp.kt`, `AndroidManifest.xml`, `ConsoleScreen.kt` (with smart log-gap `+NODE` placement), `DynamicsScreen.kt`, `ProfilesScreen.kt`, `LabScreen.kt`, `DecibelleRoot.kt`, `MainActivity.kt`, `values-night/themes.xml`, system-bar icon tinting in `Theme.kt`, `ProfileSerializationTest.kt`, `StateHolderTest.kt`, and `README.md`.
 - Installed OpenJDK `21.0.13.1` (`arm64`) at `/usr/lib/jvm/java-21-openjdk-arm64`.
 - Bootstrapped official Gradle `8.13` wrapper (`gradlew`, `gradle-wrapper.jar`, `gradle-wrapper.properties`) and deleted temporary bootstrap directory.
 - Verified local pure-JVM ARM64 smoke test: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-arm64 ./gradlew -PjvmOnly=true :core:dsp:test` -> `BUILD SUCCESSFUL in 26s`.

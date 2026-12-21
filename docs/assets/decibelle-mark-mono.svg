@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="128" height="128" role="img" aria-label="Decibelle monochrome mark">
+  <title>Decibelle — Monochrome Mark</title>
+  <line x1="2.5" y1="16.5" x2="21.5" y2="16.5" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M3,16.5C5.8,16.5 7.4,15.5 9,11.8C10.1,9.3 10.9,7.5 12,7.5C13.1,7.5 13.9,9.3 15,11.8C16.6,15.5 18.2,16.5 21,16.5"
+        fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="12" cy="7.5" r="2.2" fill="currentColor"/>
+</svg>
