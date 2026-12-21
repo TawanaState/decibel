@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -46,6 +47,8 @@ import java.util.Locale
 @Composable
 fun LabScreen(
     state: DecibelleUiState,
+    isBassEarRunning: Boolean,
+    bassEarSupported: Boolean,
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetAnalyzerSlope: (AnalyzerSlope) -> Unit,
     onSetAnalyzerPerformanceMode: (AnalyzerPerformanceMode) -> Unit,
@@ -53,6 +56,9 @@ fun LabScreen(
     onSetShowPeakHold: (Boolean) -> Unit,
     onSetLoudnessMatchedAb: (Boolean) -> Unit,
     onSetGlobalMixFallback: (Boolean) -> Unit,
+    onSetHarmonyEnabled: (Boolean) -> Unit,
+    onSetNashvilleRelativeMajor: (Boolean) -> Unit,
+    onToggleBassEar: () -> Unit,
     onSetCalibrationMode: (CalibrationMode) -> Unit,
     onSetCalibrationToneHz: (Float) -> Unit,
     onUpdateProfile: ((DspProfile) -> DspProfile) -> Unit,
@@ -69,7 +75,7 @@ fun LabScreen(
             .fillMaxSize()
             .background(palette.canvas)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         ScreenTitle(
@@ -131,6 +137,14 @@ fun LabScreen(
         // Mastering Extras
         SectionContainer(title = "MASTERING EXTRAS") {
             ToggleRow(
+                label = "Clean Bass Punch",
+                subtitle = "Tighter 95 Hz shelf + 250 Hz mud carve + 850 Hz growl for high boosts (up to +24 dB). Turn off for raw 120 Hz shelf.",
+                checked = state.activeProfile.tilt.cleanBassPunch,
+                onCheckedChange = { enabled ->
+                    onUpdateProfile { it.copy(tilt = it.tilt.copy(cleanBassPunch = enabled)) }
+                },
+            )
+            ToggleRow(
                 label = "Dynamic Loudness (ISO 226)",
                 subtitle = "Subtle Post-EQ bass/air lift below 0 dB Pre-Gain",
                 checked = state.activeProfile.iso226.enabled,
@@ -155,6 +169,43 @@ fun LabScreen(
                 subtitle = "Compensates volume delta during bypass checks",
                 checked = state.loudnessMatchedAb,
                 onCheckedChange = onSetLoudnessMatchedAb,
+            )
+        }
+
+        // Nashville Number System Harmony Engine
+        SectionContainer(title = "NASHVILLE HARMONY (KEY & CHORDS)") {
+            ToggleRow(
+                label = "Show Harmony Strip on Console",
+                subtitle = "Live key, chord degree & progression trail",
+                checked = state.harmonyEnabled,
+                onCheckedChange = onSetHarmonyEnabled,
+            )
+            SegmentedSelector(
+                options = listOf(true, false),
+                selected = state.nashvilleRelativeMajor,
+                labelOf = { if (it) "Relative Maj (6m)" else "Minor Tonic (1m)" },
+                onSelect = onSetNashvilleRelativeMajor,
+            )
+            Text(
+                text = "Tier 1 (passive) estimates key & chords from the Visualizer FFT (no extra prompt). Tier 2 (Bass Ear, API 29+) uses Android AudioPlaybackCapture for exact low-register bass root notes (B0–G3) and slash chords (e.g. 5/7).",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.inkMuted,
+            )
+            OutlineActionButton(
+                label = when {
+                    !bassEarSupported -> "BASS EAR REQUIRES ANDROID 10+"
+                    isBassEarRunning -> "STOP BASS EAR CAPTURE"
+                    else -> "START BASS EAR CAPTURE"
+                },
+                onClick = {
+                    if (bassEarSupported) {
+                        onToggleBassEar()
+                    } else {
+                        Toast.makeText(context, "Bass Ear requires Android 10 (API 29)+", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                accent = bassEarSupported,
             )
         }
 
@@ -275,6 +326,46 @@ fun LabScreen(
                     },
                     modifier = Modifier.weight(1f),
                     accent = diag.shizukuAvailable && !diag.dumpPermissionGranted,
+                )
+            }
+        }
+
+        // About & Developer Credits
+        SectionContainer(title = "ABOUT & CREDITS") {
+            Text(
+                text = "Tawananyasha Mukoriwo",
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.inkPrimary,
+            )
+            Text(
+                text = "Decibelle is a hobby project by a drummer and bassist who loves making the low end punch and the whole mix come alive — built clean, fast, and musician-friendly.",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.inkSecondary,
+            )
+            Text(
+                text = "github.com/TawanaState",
+                style = MonoMicroLabelStyle,
+                color = palette.accent,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlineActionButton(
+                    label = "GITHUB · @TawanaState",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/TawanaState")))
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    accent = true,
+                )
+                OutlineActionButton(
+                    label = "SOURCE REPO",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/TawanaState/decibel")))
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
                 )
             }
         }

@@ -45,13 +45,20 @@ data class LimiterConfig(
     val postGainDb: Float = 0.0f,
 )
 
-/** Spectral tilt around [pivotHz] plus a smooth sub-120 Hz bass macro. */
+/**
+ * Spectral tilt around [pivotHz] plus a smooth bass macro.
+ *
+ * When [cleanBassPunch] is true and [bassBoostDb] is positive, the bass macro uses a tighter
+ * 95 Hz third-order-style shelf with a proportional 250 Hz mud carve and a subtle 850 Hz growl
+ * presence; otherwise the classic first-order 120 Hz shelf is used.
+ */
 @Serializable
 data class TiltConfig(
     val enabled: Boolean = true,
     val tiltDbPerOct: Float = 0.0f,
     val bassBoostDb: Float = 0.0f,
     val pivotHz: Float = 1000.0f,
+    val cleanBassPunch: Boolean = true,
 )
 
 /** ISO 226 equal-loudness compensation applied when listening below reference level. */

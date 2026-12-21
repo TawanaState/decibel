@@ -23,12 +23,19 @@ $$G_{\text{dB}}(f) = 10 \log_{10}(\max(|H(e^{j\omega})|^2, 10^{-12}))$$
 
 Outputs are strictly sanitized against `NaN`/`Infinity` and clamped safely to `[-24 dB, +24 dB]`.
 
-## 2. Tilt EQ & Dynamic Bass (`TiltEqMath`)
+## 2. Tilt EQ & +24 dB Clean-Punch Bass (`TiltEqMath`)
 
 - **Tilt EQ:** Pivots symmetrically around `1000 Hz` (`slope` from `-6` to `+6 dB/oct`):
   $$\Delta G_{\text{tilt}}(f) = \text{clamp}\left(\text{slope} \cdot \log_2\left(\frac{f}{1000}\right), -12, +12\right)$$
   Positive tilt brightens air and gently tucks bass; negative tilt warms tone without muddying mids.
-- **Bass Macro:** Smooth low-shelf contour below `~120 Hz` scaled to avoid bloating vocal fundamentals.
+- **Bass Macro (`-6 dB` to `+24 dB`):**
+  - **Clean Bass Punch (default ON for positive boosts):** Tighter 3rd-order low shelf at `95 Hz` + proportional mud-carve around `250 Hz` (up to `-3.5 dB` at `+24 dB`) + subtle upper-bass definition lift around `850 Hz` (up to `+2.0 dB` at `+24 dB`) so heavy bass stays tight and articulate instead of flooding the lower mids.
+  - **Raw Shelf Mode (OFF or negative cuts):** Classic 1st-order shelf at `120 Hz` clamped to `±24 dB`.
+
+## 8. Nashville Number System Harmony Engine (`core/dsp/.../harmony/`)
+
+- **Tier 1 (Passive `Visualizer` FFT):** Maps `200–4000 Hz` harmonics to a 12-bin chromagram, runs Krumhansl-Schmuckler / Temperley 24-key correlation with hysteresis, and classifies major/minor/dom7/dim/power chords honestly labeled `EST · FFT`.
+- **Tier 2 (Studio "Bass Ear" via `AudioPlaybackCapture`, API 29+):** Decimates 48 kHz mono PCM16 down to `6 kHz` (factor 8), runs a pre-allocated 33-note exact semitone Goertzel bank from **`B0 (30.87 Hz)` to `G3 (196.0 Hz)`** with 2nd/3rd harmonic confirmation, pairs it with a zero-allocation 4096-point radix-2 FFT chromagram, and outputs exact bass-anchored Nashville chords including slash chords (`5/7`, `1/3`, `6m`, `4`) in either **Relative Major (`6m`)** or **Minor Tonic (`1m`)** mode.
 
 ## 3. ISO 226 Low-Volume Loudness (`Iso226Loudness`)
 

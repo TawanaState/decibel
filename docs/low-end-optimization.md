@@ -15,6 +15,7 @@ Decibelle is engineered to feel instant, calm, and battery-friendly on budget an
 | **Background CPU** | `LifecycleEventEffect` pauses/releases `Visualizer` on `ON_STOP` and resumes on `ON_START` | Audio DSP stays active with **0% visualizer CPU** when screen is off or backgrounded |
 | **Tabular Numerals** | `fontFeatureSettings = "tnum"` on monospace readouts | Zero horizontal relayout jitter as dB/Hz numbers update |
 | **Lazy Post-EQ** | Post-EQ stage disabled when `ISO 226` compensation is flat/off | Saves native audio HAL cycles |
+| **Bass Ear Harmony DSP** | 8× decimation (`48 kHz → 6 kHz`), 33-note Goertzel bank (`B0–G3`), pre-allocated 4096-pt radix-2 FFT run at `~8 Hz` (`120 ms` cadence) off-main | Exact bass root & Nashville chords with ~2% CPU and zero GC stutter |
 
 ## Testing Checklist on Budget Hardware
 

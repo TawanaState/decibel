@@ -48,6 +48,8 @@ class StateHolderTest {
         override suspend fun saveAnalyzerPerformanceMode(mode: AnalyzerPerformanceMode) = Unit
         override suspend fun saveShowEstimatedBase(show: Boolean) = Unit
         override suspend fun saveShowPeakHold(show: Boolean) = Unit
+        override suspend fun saveHarmonyEnabled(enabled: Boolean) = Unit
+        override suspend fun saveNashvilleRelativeMajor(relativeMajor: Boolean) = Unit
         override suspend fun saveCalibrationToneHz(hz: Float) = Unit
         override suspend fun saveDeviceProfiles(profiles: Map<String, DspProfile>) {
             savedProfiles = profiles
@@ -161,6 +163,8 @@ class StateHolderTest {
             override suspend fun saveAnalyzerPerformanceMode(mode: AnalyzerPerformanceMode) = Unit
             override suspend fun saveShowEstimatedBase(show: Boolean) = Unit
             override suspend fun saveShowPeakHold(show: Boolean) = Unit
+            override suspend fun saveHarmonyEnabled(enabled: Boolean) = Unit
+            override suspend fun saveNashvilleRelativeMajor(relativeMajor: Boolean) = Unit
             override suspend fun saveCalibrationToneHz(hz: Float) = Unit
             override suspend fun saveDeviceProfiles(profiles: Map<String, DspProfile>) = Unit
             override suspend fun saveCustomPresets(presets: List<DspProfile>) = Unit
@@ -193,6 +197,28 @@ class StateHolderTest {
         holder.updateActiveProfile { it.copy(preGainDb = Float.NaN) }
         assertTrue(holder.uiState.value.activeProfile.preGainDb.isFinite())
         assertEquals(4.5f, holder.uiState.value.activeProfile.preGainDb, 0.001f)
+    }
+
+    @Test
+    fun harmonyKeyLockCyclesAndPersistsCleanly() = runTest {
+        val holder = newHolder()
+        advanceUntilIdle()
+
+        holder.setHarmonyEnabled(true)
+        assertTrue(holder.uiState.value.harmonyEnabled)
+
+        holder.toggleKeyLock()
+        assertNotNull(holder.harmonySnapshot.value.lockedKey)
+
+        val firstLocked = holder.harmonySnapshot.value.lockedKey
+        holder.cycleLockedKey()
+        assertTrue(holder.harmonySnapshot.value.lockedKey != firstLocked)
+
+        holder.toggleKeyLock()
+        assertNull(holder.harmonySnapshot.value.lockedKey)
+
+        holder.setHarmonyEnabled(false)
+        assertFalse(holder.uiState.value.harmonyEnabled)
     }
 
     @Test

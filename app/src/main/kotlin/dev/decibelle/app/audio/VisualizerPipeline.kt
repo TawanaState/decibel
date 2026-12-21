@@ -32,6 +32,7 @@ import dev.decibelle.core.dsp.rta.FftSpectrumProcessor
 class VisualizerPipeline(
     context: Context,
     private val onFrame: (RtaFrame) -> Unit,
+    private val onHarmonyFft: ((fftBytes: ByteArray, sampleRateHz: Float, timestampMs: Long) -> Unit)? = null,
 ) {
     data class Config(
         val active: Boolean,
@@ -43,6 +44,7 @@ class VisualizerPipeline(
         val limiterThresholdDb: Float,
         val eqNodes: List<EqNode>,
         val tilt: TiltConfig,
+        val harmonyActive: Boolean = false,
     )
 
     private val appContext = context.applicationContext
@@ -62,6 +64,7 @@ class VisualizerPipeline(
     private var eqKey: Pair<List<EqNode>, TiltConfig>? = null
     private var frameIntervalMs = 50L
     private var nextFrameAtMs = 0L
+    private var lastHarmonyAtMs = 0L
     private var polling = false
     private var consecutiveErrors = 0
 
@@ -225,6 +228,14 @@ class VisualizerPipeline(
             } catch (e: RuntimeException) {
                 Log.w(TAG, "RTA frame consumer failed", e)
             }
+            if (c.harmonyActive && onHarmonyFft != null && now - lastHarmonyAtMs >= HARMONY_INTERVAL_MS) {
+                lastHarmonyAtMs = now
+                try {
+                    onHarmonyFft.invoke(fftBuffer, samplingRateMilliHz.toFloat(), now)
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "Harmony FFT consumer failed", e)
+                }
+            }
         } else if (++consecutiveErrors >= MAX_CONSECUTIVE_ERRORS || status == Visualizer.ERROR_DEAD_OBJECT) {
             // Session died or permission revoked: drop the Visualizer and retry later.
             releaseVisualizer()
@@ -279,6 +290,7 @@ class VisualizerPipeline(
         const val TAG = "VisualizerPipeline"
         const val NO_SESSION = -1
         const val RETRY_DELAY_MS = 2_000L
+        const val HARMONY_INTERVAL_MS = 125L
         const val MAX_CONSECUTIVE_ERRORS = 10
     }
 }

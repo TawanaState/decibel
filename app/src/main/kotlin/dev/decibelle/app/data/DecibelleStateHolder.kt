@@ -3,6 +3,10 @@ package dev.decibelle.app.data
 import androidx.compose.runtime.Immutable
 import dev.decibelle.app.ui.theme.ThemeMode
 import dev.decibelle.core.dsp.DspEngineConstants
+import dev.decibelle.core.dsp.harmony.HarmonySnapshot
+import dev.decibelle.core.dsp.harmony.HarmonySourceMode
+import dev.decibelle.core.dsp.harmony.MusicalKey
+import dev.decibelle.core.dsp.harmony.NashvilleHarmonyTracker
 import dev.decibelle.core.dsp.model.AnalyzerPerformanceMode
 import dev.decibelle.core.dsp.model.AnalyzerSlope
 import dev.decibelle.core.dsp.model.DspDiagnostics
@@ -57,6 +61,8 @@ data class DecibelleUiState(
     val analyzerPerformanceMode: AnalyzerPerformanceMode = AnalyzerPerformanceMode.ECO,
     val showEstimatedBase: Boolean = true,
     val showPeakHold: Boolean = true,
+    val harmonyEnabled: Boolean = false,
+    val nashvilleRelativeMajor: Boolean = true,
     val rtaPermissionGranted: Boolean = false,
     val calibrationMode: CalibrationMode = CalibrationMode.OFF,
     val calibrationToneHz: Float = 1000f,
@@ -87,6 +93,12 @@ class DecibelleStateHolder(
     private val _rtaFrame = MutableStateFlow(RtaFrame())
     val rtaFrame: StateFlow<RtaFrame> = _rtaFrame.asStateFlow()
 
+    private val _harmonySnapshot = MutableStateFlow(HarmonySnapshot())
+    val harmonySnapshot: StateFlow<HarmonySnapshot> = _harmonySnapshot.asStateFlow()
+
+    private val _isBassEarRunning = MutableStateFlow(false)
+    val isBassEarRunning: StateFlow<Boolean> = _isBassEarRunning.asStateFlow()
+
     private val _isUiVisible = MutableStateFlow(false)
     val isUiVisible: StateFlow<Boolean> = _isUiVisible.asStateFlow()
 
@@ -101,6 +113,8 @@ class DecibelleStateHolder(
     private var userTouchedTheme = false
     private var userTouchedPerfMode = false
     private var userTouchedSlope = false
+    private var userTouchedHarmony = false
+    private var userTouchedRelativeMajor = false
     private var userTouchedProfile = false
     private var userTouchedDevice = false
 
@@ -145,6 +159,12 @@ class DecibelleStateHolder(
                     analyzerPerformanceMode = if (userTouchedPerfMode) current.analyzerPerformanceMode else perfMode,
                     showEstimatedBase = prefs.showEstimatedBase,
                     showPeakHold = prefs.showPeakHold,
+                    harmonyEnabled = if (userTouchedHarmony) current.harmonyEnabled else prefs.harmonyEnabled,
+                    nashvilleRelativeMajor = if (userTouchedRelativeMajor) {
+                        current.nashvilleRelativeMajor
+                    } else {
+                        prefs.nashvilleRelativeMajor
+                    },
                     calibrationToneHz = prefs.calibrationToneHz.let {
                         if (it.isFinite()) it else 1000f
                     }.coerceIn(
@@ -360,6 +380,51 @@ class DecibelleStateHolder(
     fun setShowPeakHold(show: Boolean) {
         _uiState.update { it.copy(showPeakHold = show) }
         scope.launch { repository.saveShowPeakHold(show) }
+    }
+
+    fun setHarmonyEnabled(enabled: Boolean) {
+        userTouchedHarmony = true
+        _uiState.update { it.copy(harmonyEnabled = enabled) }
+        if (!enabled) {
+            _harmonySnapshot.value = HarmonySnapshot(sourceMode = HarmonySourceMode.OFF)
+        }
+        scope.launch { repository.saveHarmonyEnabled(enabled) }
+    }
+
+    fun setNashvilleRelativeMajor(relativeMajor: Boolean) {
+        userTouchedRelativeMajor = true
+        _uiState.update { it.copy(nashvilleRelativeMajor = relativeMajor) }
+        scope.launch { repository.saveNashvilleRelativeMajor(relativeMajor) }
+    }
+
+    fun publishHarmonySnapshot(snapshot: HarmonySnapshot) {
+        _harmonySnapshot.value = snapshot
+    }
+
+    fun setBassEarRunning(running: Boolean) {
+        _isBassEarRunning.value = running
+    }
+
+    fun toggleKeyLock() {
+        _harmonySnapshot.update { snap ->
+            if (snap.lockedKey != null) {
+                snap.copy(lockedKey = null)
+            } else {
+                val target: MusicalKey = snap.detectedKey ?: NashvilleHarmonyTracker.KEY_CYCLE_ORDER.first()
+                snap.copy(lockedKey = target)
+            }
+        }
+    }
+
+    fun cycleLockedKey() {
+        val keys = NashvilleHarmonyTracker.KEY_CYCLE_ORDER
+        if (keys.isEmpty()) return
+        _harmonySnapshot.update { snap ->
+            val current = snap.lockedKey ?: snap.detectedKey
+            val idx = keys.indexOfFirst { it.tonic == current?.tonic && it.mode == current.mode }
+            val next = keys[(idx + 1) % keys.size]
+            snap.copy(lockedKey = next)
+        }
     }
 
     fun setLoudnessMatchedAb(enabled: Boolean) {

@@ -30,12 +30,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import dev.decibelle.app.data.DecibelleUiState
 import dev.decibelle.app.ui.components.EqRtaCanvas
+import dev.decibelle.app.ui.components.NashvilleHarmonyBar
 import dev.decibelle.app.ui.components.PrecisionHeader
 import dev.decibelle.app.ui.components.TactileFader
 import dev.decibelle.app.ui.theme.DecibelleTheme
 import dev.decibelle.app.ui.theme.MonoMicroLabelStyle
 import dev.decibelle.app.ui.theme.MonoReadoutStyle
 import dev.decibelle.core.dsp.DspEngineConstants
+import dev.decibelle.core.dsp.harmony.HarmonySnapshot
 import dev.decibelle.core.dsp.math.BiquadCurveFitter
 import dev.decibelle.core.dsp.model.DspProfile
 import dev.decibelle.core.dsp.model.EqNode
@@ -49,11 +51,17 @@ import java.util.UUID
 fun ConsoleScreen(
     state: DecibelleUiState,
     rtaFrameState: State<RtaFrame>,
+    harmonySnapshot: HarmonySnapshot,
+    isBassEarRunning: Boolean,
+    bassEarSupported: Boolean,
     onDevicePillClick: () -> Unit,
     onToggleAbBypass: () -> Unit,
     onToggleMaster: (Boolean) -> Unit,
     onUpdateProfile: ((DspProfile) -> DspProfile) -> Unit,
     onRequestRtaPermission: () -> Unit,
+    onToggleKeyLock: () -> Unit,
+    onCycleLockedKey: () -> Unit,
+    onToggleBassEar: () -> Unit,
     onDismissSafetyBanner: () -> Unit,
     onReclaimEffects: () -> Unit,
     onOpenDynamics: () -> Unit,
@@ -137,6 +145,18 @@ fun ConsoleScreen(
                 .weight(1f),
         )
 
+        // Optional Nashville Number System Harmony Strip
+        if (state.harmonyEnabled) {
+            NashvilleHarmonyBar(
+                snapshot = harmonySnapshot,
+                isBassEarRunning = isBassEarRunning,
+                bassEarSupported = bassEarSupported,
+                onToggleKeyLock = onToggleKeyLock,
+                onCycleLockedKey = onCycleLockedKey,
+                onToggleBassEar = onToggleBassEar,
+            )
+        }
+
         // Slim Node Inspector Strip
         NodeInspectorStrip(
             selectedNode = selectedNode,
@@ -199,8 +219,8 @@ fun ConsoleScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(palette.surface)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val preGainBadge = when {
                 profile.preGainDb <= -10f -> "NIGHT"
@@ -235,15 +255,23 @@ fun ConsoleScreen(
                     detentValue = 0f,
                     modifier = Modifier.weight(1f),
                 )
+                val bassBadge = when {
+                    profile.tilt.bassBoostDb > 12f -> "HEADROOM"
+                    profile.tilt.bassBoostDb > 0.5f && profile.tilt.cleanBassPunch -> "PUNCH"
+                    profile.tilt.bassBoostDb > 0.5f -> "RAW"
+                    else -> null
+                }
                 TactileFader(
                     label = "Bass",
                     value = profile.tilt.bassBoostDb,
-                    valueRange = -6f..10f,
+                    valueRange = -6f..24f,
                     valueFormatter = { BiquadCurveFitter.formatDb(it, showPlus = true) },
                     onValueChange = { next ->
                         onUpdateProfile { it.copy(tilt = it.tilt.copy(enabled = true, bassBoostDb = next)) }
                     },
                     detentValue = 0f,
+                    dangerThreshold = 12f,
+                    badgeText = bassBadge,
                     modifier = Modifier.weight(1f),
                 )
             }

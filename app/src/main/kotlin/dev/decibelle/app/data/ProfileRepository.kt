@@ -34,6 +34,8 @@ data class PersistedPreferences(
     val analyzerPerformanceMode: String? = null,
     val showEstimatedBase: Boolean = true,
     val showPeakHold: Boolean = true,
+    val harmonyEnabled: Boolean = false,
+    val nashvilleRelativeMajor: Boolean = true,
     val calibrationToneHz: Float = 1000f,
     val deviceProfiles: Map<String, DspProfile> = emptyMap(),
     val customPresets: List<DspProfile> = emptyList(),
@@ -106,6 +108,8 @@ interface ProfileStore {
     suspend fun saveAnalyzerPerformanceMode(mode: AnalyzerPerformanceMode)
     suspend fun saveShowEstimatedBase(show: Boolean)
     suspend fun saveShowPeakHold(show: Boolean)
+    suspend fun saveHarmonyEnabled(enabled: Boolean)
+    suspend fun saveNashvilleRelativeMajor(relativeMajor: Boolean)
     suspend fun saveCalibrationToneHz(hz: Float)
     suspend fun saveDeviceProfiles(profiles: Map<String, DspProfile>)
     suspend fun saveCustomPresets(presets: List<DspProfile>)
@@ -121,6 +125,8 @@ class ProfileRepository(private val context: Context) : ProfileStore {
         val ANALYZER_PERF_MODE = stringPreferencesKey("analyzer_perf_mode")
         val SHOW_EST_BASE = booleanPreferencesKey("show_est_base")
         val SHOW_PEAK_HOLD = booleanPreferencesKey("show_peak_hold")
+        val HARMONY_ENABLED = booleanPreferencesKey("harmony_enabled")
+        val NASHVILLE_RELATIVE_MAJOR = booleanPreferencesKey("nashville_relative_major")
         val CALIBRATION_TONE_HZ = floatPreferencesKey("calibration_tone_hz")
         val DEVICE_PROFILES_JSON = stringPreferencesKey("device_profiles_json")
         val CUSTOM_PRESETS_JSON = stringPreferencesKey("custom_presets_json")
@@ -137,6 +143,8 @@ class ProfileRepository(private val context: Context) : ProfileStore {
                 analyzerPerformanceMode = prefs[Keys.ANALYZER_PERF_MODE],
                 showEstimatedBase = prefs[Keys.SHOW_EST_BASE] ?: true,
                 showPeakHold = prefs[Keys.SHOW_PEAK_HOLD] ?: true,
+                harmonyEnabled = prefs[Keys.HARMONY_ENABLED] ?: false,
+                nashvilleRelativeMajor = prefs[Keys.NASHVILLE_RELATIVE_MAJOR] ?: true,
                 calibrationToneHz = prefs[Keys.CALIBRATION_TONE_HZ] ?: 1000f,
                 deviceProfiles = ProfileJsonCodec.decodeDeviceProfiles(prefs[Keys.DEVICE_PROFILES_JSON]),
                 customPresets = ProfileJsonCodec.decodePresets(prefs[Keys.CUSTOM_PRESETS_JSON]),
@@ -173,6 +181,14 @@ class ProfileRepository(private val context: Context) : ProfileStore {
 
     override suspend fun saveShowPeakHold(show: Boolean) {
         context.decibelleDataStore.edit { it[Keys.SHOW_PEAK_HOLD] = show }
+    }
+
+    override suspend fun saveHarmonyEnabled(enabled: Boolean) {
+        context.decibelleDataStore.edit { it[Keys.HARMONY_ENABLED] = enabled }
+    }
+
+    override suspend fun saveNashvilleRelativeMajor(relativeMajor: Boolean) {
+        context.decibelleDataStore.edit { it[Keys.NASHVILLE_RELATIVE_MAJOR] = relativeMajor }
     }
 
     override suspend fun saveCalibrationToneHz(hz: Float) {

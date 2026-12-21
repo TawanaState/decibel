@@ -25,6 +25,7 @@ import dev.decibelle.app.DecibelleApp
 import dev.decibelle.app.R
 import dev.decibelle.app.data.DecibelleStateHolder
 import dev.decibelle.app.tile.DecibelleTileService
+import dev.decibelle.core.dsp.harmony.NashvilleHarmonyTracker
 import dev.decibelle.core.dsp.math.GainRampMath
 import dev.decibelle.core.dsp.model.OutputDeviceKey
 import dev.decibelle.core.dsp.model.SafetyTransitionPlan
@@ -63,6 +64,7 @@ class DecibelleAudioService : Service() {
     private lateinit var routeMonitor: OutputRouteMonitor
     private lateinit var visualizer: VisualizerPipeline
     private lateinit var calibration: CalibrationAudioPlayer
+    private val passiveHarmonyTracker = NashvilleHarmonyTracker(preferRelativeMajor = true)
 
     private val trackedSessions = MutableStateFlow<Map<Int, String?>>(emptyMap())
     private val calibrationSessionId = MutableStateFlow(0)
@@ -99,7 +101,16 @@ class DecibelleAudioService : Service() {
         engine = DynamicsEngineController(engineListener)
         tracker = AudioSessionTracker(this) { sessions -> trackedSessions.value = sessions }
         routeMonitor = OutputRouteMonitor(this) { active, all -> onRouteChanged(active, all) }
-        visualizer = VisualizerPipeline(this) { frame -> stateHolder.publishRtaFrame(frame) }
+        visualizer = VisualizerPipeline(
+            context = this,
+            onFrame = { frame -> stateHolder.publishRtaFrame(frame) },
+            onHarmonyFft = { fftBytes, sampleRateHz, timestampMs ->
+                if (!stateHolder.isBassEarRunning.value && stateHolder.uiState.value.harmonyEnabled) {
+                    val snap = passiveHarmonyTracker.processVisualizerFft(fftBytes, sampleRateHz, timestampMs)
+                    stateHolder.publishHarmonySnapshot(snap)
+                }
+            },
+        )
         calibration = CalibrationAudioPlayer(this) { sessionId ->
             calibrationSessionId.value = sessionId
             // Attach DSP synchronously, before the calibration track starts playing.
@@ -235,7 +246,8 @@ class DecibelleAudioService : Service() {
                 uiState,
                 trackedSessions,
                 calibrationSessionId,
-            ) { visible, s, _, calSession ->
+                stateHolder.isBassEarRunning,
+            ) { visible, s, _, calSession, bassEarRunning ->
                 val processing = s.isMasterEnabled && !s.isAbBypassActive
                 VisualizerPipeline.Config(
                     active = visible && (s.rtaPermissionGranted || hasRecordAudioPermission()),
@@ -247,10 +259,25 @@ class DecibelleAudioService : Service() {
                     limiterThresholdDb = s.activeProfile.limiter.thresholdDb,
                     eqNodes = if (processing) s.activeProfile.eqNodes else emptyList(),
                     tilt = if (processing) s.activeProfile.tilt else NO_TILT,
+                    harmonyActive = s.harmonyEnabled && !bassEarRunning,
                 )
             }
                 .distinctUntilChanged()
                 .collect { config -> visualizer.update(config) }
+        }
+
+        // 4b) Keep passive Nashville harmony tracker preferences & manual key lock in sync.
+        scope.launch {
+            uiState
+                .map { it.nashvilleRelativeMajor }
+                .distinctUntilChanged()
+                .collect { passiveHarmonyTracker.setPreferRelativeMajor(it) }
+        }
+        scope.launch {
+            stateHolder.harmonySnapshot
+                .map { it.lockedKey }
+                .distinctUntilChanged()
+                .collect { passiveHarmonyTracker.setLockedKey(it) }
         }
 
         // 5) Manual reclaim requests from the UI (skip the replayed current value).

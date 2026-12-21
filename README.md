@@ -36,8 +36,12 @@
   AutoEq `ParametricEQ.txt` / `GraphicEQ.txt` importer, one-finger `Tilt` & `Bass` macros, `ISO 226` low-volume contour, loudness-matched `A/B` bypass, built-in pink noise / log sine sweep / reference tone generator, and Quick Settings Tile bypass.
 - **Engineered for Budget & Mid-Tier Androids:**  
   Optimized for devices like the **Samsung Galaxy A05s** (Snapdragon 680 / 4 GB RAM / Adreno 610): zero per-frame Canvas allocations, 0 Compose recompositions/sec during live RTA, `Eco 20 Hz` mode, automatic `Visualizer` pause when backgrounded, and R8 full-mode shrinking.
-- **Dual Signature Themes:**  
-  **Retro-Sonic Linen** (`#FBF9F6` / `#3716AF`), **Matte Studio Dark** (`#0E0F12` / `#8E7BFF`), and **System Auto** with tabular monospace (`tnum`) readouts.
+- **+24 dB Clean-Punch Bass Macro:**  
+  Full `-6 .. +24 dB` low-end boost with toggleable **Clean Bass Punch** (tighter `95 Hz` sub shelf + proportional `250 Hz` mud-carve + subtle `850 Hz` harmonic growl) or classic raw `120 Hz` shelf.
+- **Nashville Number System Key, Bass Root & Chord Tracker:**  
+  Zero-prompt passive key & chord estimation (`EST · FFT`) plus opt-in **Studio Bass Ear** (`AudioPlaybackCapture`, API 29+) featuring a 33-note semitone Goertzel bass detector (`B0–G3`), bass-anchored slash chords (`1 → 5/7 → 6m → 4`), manual key lock, and toggleable **Relative Major (`6m`)** vs **Minor Tonic (`1m`)** notation.
+- **Modern Floating Capsule Dock & Dual Themes:**  
+  Thicker, cleanly padded hairline capsule dock with **Retro-Sonic Linen** (`#FBF9F6` / `#3716AF`), **Matte Studio Dark** (`#0E0F12` / `#8E7BFF`), and **System Auto**.
 
 ## Install
 
@@ -84,3 +88,9 @@ Pure-JVM DSP tests run natively on ARM64 Linux or x86_64 with JDK 21 (no Android
 ```
 
 Full Android unit tests, lint, debug APK, and R8 release APK builds run automatically in GitHub Actions (`.github/workflows/android-apk.yml`).
+
+---
+
+## Credits
+
+Built as a hobby project by **Tawananyasha Mukoriwo** ([@TawanaState](https://github.com/TawanaState)) — a drummer and bassist who loves making the low end punch and the whole mix shine.

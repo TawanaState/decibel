@@ -1,8 +1,12 @@
 package dev.decibelle.app.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -22,6 +26,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.decibelle.app.audio.BassEarCaptureService
 import dev.decibelle.app.audio.DecibelleAudioService
 import dev.decibelle.app.audio.ShizukuDumpHelper
 import dev.decibelle.app.data.DecibelleStateHolder
@@ -39,6 +44,9 @@ fun DecibelleRoot(stateHolder: DecibelleStateHolder) {
     val uiState by stateHolder.uiState.collectAsStateWithLifecycle()
     // Collect high-frequency RTA state as a State<RtaFrame> holder passed down ONLY to Canvas draw scope.
     val rtaFrameState = stateHolder.rtaFrame.collectAsStateWithLifecycle()
+    val harmonySnapshot by stateHolder.harmonySnapshot.collectAsStateWithLifecycle()
+    val isBassEarRunning by stateHolder.isBassEarRunning.collectAsStateWithLifecycle()
+    val bassEarSupported = BassEarCaptureService.isSupported()
     var selectedTab by rememberSaveable { mutableStateOf(DecibelleTab.CONSOLE) }
     var uiVisible by rememberSaveable { mutableStateOf(false) }
     var promptedRuntimePerms by rememberSaveable { mutableStateOf(false) }
@@ -47,6 +55,47 @@ fun DecibelleRoot(stateHolder: DecibelleStateHolder) {
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         stateHolder.setRtaPermissionGranted(granted)
+    }
+
+    val mediaProjectionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            BassEarCaptureService.start(context, result.resultCode, data)
+        } else {
+            Toast.makeText(context, "Bass Ear capture cancelled", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val bassEarPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        stateHolder.setRtaPermissionGranted(granted)
+        if (granted && bassEarSupported) {
+            val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+            mgr?.createScreenCaptureIntent()?.let { mediaProjectionLauncher.launch(it) }
+        }
+    }
+
+    fun toggleBassEar() {
+        if (!bassEarSupported) return
+        if (isBassEarRunning) {
+            BassEarCaptureService.stop(context)
+            return
+        }
+        val hasAudio = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasAudio) {
+            bassEarPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+        if (mgr != null) {
+            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+        }
     }
 
     val enginePermissionsLauncher = rememberLauncherForActivityResult(
@@ -122,6 +171,9 @@ fun DecibelleRoot(stateHolder: DecibelleStateHolder) {
                     DecibelleTab.CONSOLE -> ConsoleScreen(
                         state = uiState,
                         rtaFrameState = rtaFrameState,
+                        harmonySnapshot = harmonySnapshot,
+                        isBassEarRunning = isBassEarRunning,
+                        bassEarSupported = bassEarSupported,
                         onDevicePillClick = { selectedTab = DecibelleTab.PROFILES },
                         onToggleAbBypass = { stateHolder.setAbBypass(!uiState.isAbBypassActive) },
                         onToggleMaster = ::requestMasterToggle,
@@ -129,6 +181,9 @@ fun DecibelleRoot(stateHolder: DecibelleStateHolder) {
                         onRequestRtaPermission = {
                             rtaPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         },
+                        onToggleKeyLock = stateHolder::toggleKeyLock,
+                        onCycleLockedKey = stateHolder::cycleLockedKey,
+                        onToggleBassEar = ::toggleBassEar,
                         onDismissSafetyBanner = stateHolder::dismissSafetyBanner,
                         onReclaimEffects = { DecibelleAudioService.reclaim(context) },
                         onOpenDynamics = { selectedTab = DecibelleTab.DYNAMICS },
@@ -145,6 +200,8 @@ fun DecibelleRoot(stateHolder: DecibelleStateHolder) {
                     )
                     DecibelleTab.LAB -> LabScreen(
                         state = uiState,
+                        isBassEarRunning = isBassEarRunning,
+                        bassEarSupported = bassEarSupported,
                         onSetThemeMode = stateHolder::setThemeMode,
                         onSetAnalyzerSlope = stateHolder::setAnalyzerSlope,
                         onSetAnalyzerPerformanceMode = stateHolder::setAnalyzerPerformanceMode,
@@ -152,6 +209,9 @@ fun DecibelleRoot(stateHolder: DecibelleStateHolder) {
                         onSetShowPeakHold = stateHolder::setShowPeakHold,
                         onSetLoudnessMatchedAb = stateHolder::setLoudnessMatchedAb,
                         onSetGlobalMixFallback = stateHolder::setGlobalMixFallback,
+                        onSetHarmonyEnabled = stateHolder::setHarmonyEnabled,
+                        onSetNashvilleRelativeMajor = stateHolder::setNashvilleRelativeMajor,
+                        onToggleBassEar = ::toggleBassEar,
                         onSetCalibrationMode = stateHolder::setCalibrationMode,
                         onSetCalibrationToneHz = stateHolder::setCalibrationToneHz,
                         onUpdateProfile = stateHolder::updateActiveProfile,

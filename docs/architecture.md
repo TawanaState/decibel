@@ -20,10 +20,10 @@ decibel/
 │       └── generator/                 Pink noise, log sweep & reference sine PCM
 └── app/                               Android Jetpack Compose app (R8 full mode)
     └── dev.decibelle.app
-        ├── audio/                     DynamicsProcessing, sessions, routing, RTA, FGS
-        ├── data/                      DataStore repository & split StateFlows
+        ├── audio/                     DynamicsProcessing, sessions, routing, RTA, FGS, BassEarCaptureService
+        ├── data/                      DataStore repository & split StateFlows (incl. HarmonySnapshot)
         ├── tile/                      Quick Settings TileService
-        └── ui/                        Dual theme, precision Canvas, 4 minimalist screens
+        └── ui/                        Dual theme, floating capsule dock, Canvas, NashvilleHarmonyBar, 4 screens
 ```
 
 ## Signal Flow (Direct Engine)
